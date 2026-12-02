@@ -1503,10 +1503,10 @@ IOReturn AirportItlwmSkywalkInterface::newUserClient(task_t owningTask,
 
     void **ucVtable = *(void ***)uc;
     if (OSCompareAndSwap(0, 1, &sUCVtableState)) {
-        // IO80211APIUserClient's vtable is 303 slots in IO80211Family (1200.13.1);
-        // keep copy bounded to the table entries up to clientMemoryForType + margin.
-        const size_t copySlots = (extSlot + 40 < kPatchedUCVtableSlots) ? (extSlot + 40) : kPatchedUCVtableSlots;
-        memcpy(sPatchedUCVtable, ucVtable, copySlots * sizeof(void *));
+        // IO80211APIUserClient's vtable has ~303 slots in IO80211Family (1200.13.1).
+        // Copy the whole fixed-size table: over-reading past the real end is harmless
+        // (same __DATA mapping), while a short copy would leave NULL slots to be called.
+        memcpy(sPatchedUCVtable, ucVtable, sizeof(sPatchedUCVtable));
         sOrigUCExternalMethod = (UCExternalMethodFn)ucVtable[extSlot];
         sPatchedUCVtable[extSlot] = (void *)&hookedUCExternalMethod;
         sOrigUCVtable = ucVtable;

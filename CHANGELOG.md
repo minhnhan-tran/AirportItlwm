@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.110] — 2026-12-02
+
+### Fixed
+- The patched `IO80211APIUserClient` vtable copy (macOS 27 scan-result clamp) now covers the full 320-slot table instead of `externalMethod` slot + 40, so no virtual slot past the copy can be NULL.
+
 ## [2.7.109] — 2026-12-02
 
 ### Fixed
