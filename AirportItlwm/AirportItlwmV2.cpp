@@ -192,17 +192,28 @@ initCCLogs()
     driverLogPipe = CCPipe::withOwnerNameCapacity(this, "com.zxystd.AirportItlwm", "DriverLogs", &driverLogOptions);
     XYLog("%s driverLogPipeRet %d\n", __FUNCTION__, driverLogPipe != NULL);
 #ifdef AIRPORT_WCL
-    if (!driverLogPipe || !getWorkLoop())
+    if (!driverLogPipe || !getWorkLoop()) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: initCCLogs failed: driverLogPipe=%p workLoop=%p\n", driverLogPipe, getWorkLoop());
+#endif
         return false;
+    }
     // The factory only initializes the pipe. startPipe creates its event sources.
     // Qualify the native method: do not dispatch through the legacy CCPipe header.
     driverLogPipeStarted = driverLogPipe->CCPipe::startPipe();
-    if (!driverLogPipeStarted)
+    if (!driverLogPipeStarted) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: initCCLogs failed: driverLogPipe->startPipe\n");
+#endif
         return false;
+    }
     CCStreamOptions loggerOptions = {};
     CCStream *logger = CCStream::withPipeAndName(driverLogPipe, "AirportItlwm", &loggerOptions);
     driverLogger = OSDynamicCast(CCLogStream, logger);
     if (!driverLogger) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: initCCLogs failed: CCLogStream\n");
+#endif
         OSSafeReleaseNULL(logger);
         return false;
     }
@@ -223,11 +234,19 @@ initCCLogs()
     driverDataPathPipe = CCPipe::withOwnerNameCapacity(this, "com.zxystd.AirportItlwm", "DatapathEvents", &driverLogOptions);
     XYLog("%s driverDataPathPipeRet %d\n", __FUNCTION__, driverDataPathPipe != NULL);
 #ifdef AIRPORT_WCL
-    if (!driverDataPathPipe)
+    if (!driverDataPathPipe) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: initCCLogs failed: driverDataPathPipe\n");
+#endif
         return false;
+    }
     driverDataPathPipeStarted = driverDataPathPipe->CCPipe::startPipe();
-    if (!driverDataPathPipeStarted)
+    if (!driverDataPathPipeStarted) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: initCCLogs failed: driverDataPathPipe->startPipe\n");
+#endif
         return false;
+    }
 #endif
 
     memset(&driverLogOptions, 0, sizeof(driverLogOptions));
@@ -240,11 +259,19 @@ initCCLogs()
     driverSnapshotsPipe = CCPipe::withOwnerNameCapacity(this, "com.zxystd.AirportItlwm", "StateSnapshots", &driverLogOptions);
     XYLog("%s driverSnapshotsPipeRet %d\n", __FUNCTION__, driverSnapshotsPipe != NULL);
 #ifdef AIRPORT_WCL
-    if (!driverSnapshotsPipe)
+    if (!driverSnapshotsPipe) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: initCCLogs failed: driverSnapshotsPipe\n");
+#endif
         return false;
+    }
     driverSnapshotsPipeStarted = driverSnapshotsPipe->CCPipe::startPipe();
-    if (!driverSnapshotsPipeStarted)
+    if (!driverSnapshotsPipeStarted) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: initCCLogs failed: driverSnapshotsPipe->startPipe\n");
+#endif
         return false;
+    }
 #endif
 
     CCStreamOptions faultReportOptions = { 0 };
@@ -254,21 +281,35 @@ initCCLogs()
     driverFaultStream = CCStream::withPipeAndName(driverSnapshotsPipe, "FaultReporter", &faultReportOptions);
     CCDataStream *dataStream = OSDynamicCast(CCDataStream, driverFaultStream);
     if (!dataStream || !_fWorkloop) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: initCCLogs failed: fault dataStream=%p _fWorkloop=%p\n", dataStream, _fWorkloop);
+#endif
         return false;
     }
     driverCoreFaultReporter = CCFaultReporter::withStreamWorkloop(dataStream, _fWorkloop);
     if (!driverCoreFaultReporter) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: initCCLogs failed: CCFaultReporter::withStreamWorkloop\n");
+#endif
         return false;
     }
     driverFaultReporter = IO80211FaultReporter::allocWithParams(driverCoreFaultReporter);
     if (!OSDynamicCast(CommonFaultReporter, driverFaultReporter)) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: initCCLogs failed: IO80211FaultReporter::allocWithParams\n");
+#endif
         return false;
     }
 #else
     driverFaultReporter = CCStream::withPipeAndName(driverSnapshotsPipe, "FaultReporter", &faultReportOptions);
 #endif
     XYLog("%s driverFaultReporterRet %d\n", __FUNCTION__, driverFaultReporter != NULL);
-    return driverLogPipe && driverDataPathPipe && driverSnapshotsPipe && driverFaultReporter;
+    bool ok = driverLogPipe && driverDataPathPipe && driverSnapshotsPipe && driverFaultReporter;
+#ifdef DEBUG
+    if (!ok)
+        IOLog("AirportItlwm: initCCLogs failed: pipes/reporter null\n");
+#endif
+    return ok;
 }
 
 bool AirportItlwm::start(IOService *provider)
@@ -276,6 +317,10 @@ bool AirportItlwm::start(IOService *provider)
 #if __IO80211_TARGET == __MAC_15_2
     if (version_major != 24 || version_minor < 2)
         return false;
+#endif
+#ifdef DEBUG
+    IOLog("AirportItlwm: start ver=%s%s target=%d macOS=%d.%d\n",
+          ITLWM_VERSION, GIT_COMMIT, __IO80211_TARGET, version_major, version_minor);
 #endif
     XYLog("%s\n", __PRETTY_FUNCTION__);
     struct IOSkywalkEthernetInterface::RegistrationInfo registInfo;
@@ -286,11 +331,17 @@ bool AirportItlwm::start(IOService *provider)
     setProperty("DriverKitDriver", kOSBooleanFalse);
 #ifdef AIRPORT_WCL
     if (!initCCLogs()) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: initCCLogs\n");
+#endif
         releaseAll();
         return false;
     }
 #endif
     if (!super::start(provider)) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: super::start\n");
+#endif
 #ifdef AIRPORT_WCL
         releaseAll();
 #endif
@@ -302,15 +353,24 @@ bool AirportItlwm::start(IOService *provider)
     pciNub->configWrite8(0x41, 0);
     if (pciNub->requestPowerDomainState(kIOPMPowerOn,
                                         (IOPowerConnection *) getParentEntry(gIOPowerPlane), IOPMLowestState) != IOPMNoErr) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: requestPowerDomainState\n");
+#endif
         super::stop(provider);
         return false;
     }
     if (initPCIPowerManagment(pciNub) == false) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: initPCIPowerManagment\n");
+#endif
         super::stop(pciNub);
         return false;
     }
     if (_fWorkloop == NULL) {
         XYLog("No _fWorkloop!!\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: _fWorkloop is null\n");
+#endif
         super::stop(pciNub);
         releaseAll();
         return false;
@@ -318,6 +378,9 @@ bool AirportItlwm::start(IOService *provider)
     _fCommandGate = IOCommandGate::commandGate(this, (IOCommandGate::Action)AirportItlwm::tsleepHandler);
     if (_fCommandGate == 0) {
         XYLog("No command gate!!\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: commandGate\n");
+#endif
         super::stop(pciNub);
         releaseAll();
         return false;
@@ -327,6 +390,9 @@ bool AirportItlwm::start(IOService *provider)
     if (!createMediumTables(&primaryMedium) ||
         !setCurrentMedium(primaryMedium) || !setSelectedMedium(primaryMedium)) {
         XYLog("setup medium fail\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: medium tables\n");
+#endif
         releaseAll();
         return false;
     }
@@ -352,6 +418,9 @@ bool AirportItlwm::start(IOService *provider)
 
     if (!fHalService->attach(pciNub)) {
         XYLog("attach fail\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: fHalService->attach\n");
+#endif
         super::stop(pciNub);
         releaseAll();
         return false;
@@ -359,6 +428,9 @@ bool AirportItlwm::start(IOService *provider)
     fWatchdogWorkLoop = IOWorkLoop::workLoop();
     if (fWatchdogWorkLoop == NULL) {
         XYLog("init watchdog workloop fail\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: fWatchdogWorkLoop\n");
+#endif
         fHalService->detach(pciNub);
         super::stop(pciNub);
         releaseAll();
@@ -367,6 +439,9 @@ bool AirportItlwm::start(IOService *provider)
     watchdogTimer = IOTimerEventSource::timerEventSource(this, OSMemberFunctionCast(IOTimerEventSource::Action, this, &AirportItlwm::watchdogAction));
     if (!watchdogTimer) {
         XYLog("init watchdog fail\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: watchdogTimer\n");
+#endif
         fHalService->detach(pciNub);
         super::stop(pciNub);
         releaseAll();
@@ -376,6 +451,9 @@ bool AirportItlwm::start(IOService *provider)
     scanSource = IOTimerEventSource::timerEventSource(this, &fakeScanDone);
 #ifdef AIRPORT_WCL
     if (!scanSource || _fWorkloop->addEventSource(scanSource) != kIOReturnSuccess) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: scanSource=%p\n", scanSource);
+#endif
         super::stop(provider);
         releaseAll();
         return false;
@@ -392,6 +470,9 @@ bool AirportItlwm::start(IOService *provider)
     if (!fNetIf->init(this)) {
 #endif
         XYLog("Skywalk interface init fail\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: fNetIf=%p init\n", fNetIf);
+#endif
         super::stop(provider);
         releaseAll();
         return false;
@@ -402,6 +483,9 @@ bool AirportItlwm::start(IOService *provider)
 #ifndef AIRPORT_WCL
     if (!initCCLogs()) {
         XYLog("CCLog init fail\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: initCCLogs\n");
+#endif
         super::stop(provider);
         releaseAll();
         return false;
@@ -409,12 +493,18 @@ bool AirportItlwm::start(IOService *provider)
 #endif
     if (!fNetIf->attach(this)) {
         XYLog("attach to service fail\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: fNetIf->attach\n");
+#endif
         super::stop(provider);
         releaseAll();
         return false;
     }
     if (!attachInterface(fNetIf, this)) {
         XYLog("attach to interface fail\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: attachInterface\n");
+#endif
         super::stop(provider);
         releaseAll();
         return false;
@@ -427,6 +517,9 @@ bool AirportItlwm::start(IOService *provider)
 #endif
                                              )) {
         XYLog("attach to IONetworkController interface fail\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: IONetworkController::attachInterface\n");
+#endif
         super::stop(provider);
         releaseAll();
         return false;
@@ -434,6 +527,9 @@ bool AirportItlwm::start(IOService *provider)
     memset(&registInfo, 0, sizeof(registInfo));
     if (!fNetIf->initRegistrationInfo(&registInfo, 1, sizeof(registInfo))) {
         XYLog("initRegistrationInfo fail\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: initRegistrationInfo\n");
+#endif
         super::stop(provider);
         releaseAll();
         return false;
@@ -442,6 +538,9 @@ bool AirportItlwm::start(IOService *provider)
     fNetIf->mExpansionData->fRegistrationInfo = (struct IOSkywalkNetworkInterface::RegistrationInfo *)IOMalloc(sizeof(struct IOSkywalkNetworkInterface::RegistrationInfo));
     fNetIf->mExpansionData2->fRegistrationInfo = (struct IOSkywalkEthernetInterface::RegistrationInfo *)IOMalloc(sizeof(struct IOSkywalkEthernetInterface::RegistrationInfo));
     if (!fNetIf->mExpansionData->fRegistrationInfo || !fNetIf->mExpansionData2->fRegistrationInfo) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: alloc fRegistrationInfo\n");
+#endif
         super::stop(provider);
         releaseAll();
         return false;
@@ -451,6 +550,9 @@ bool AirportItlwm::start(IOService *provider)
     if (fNetIf->getInterfaceRole() == 1)
         fNetIf->deferBSDAttach(true);
     if (!fNetIf->start(this)) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: start failed: fNetIf->start\n");
+#endif
         super::stop(provider);
         releaseAll();
         return false;
@@ -479,6 +581,9 @@ bool AirportItlwm::start(IOService *provider)
     bsdInterface->registerService();
 #endif
     registerService();
+#ifdef DEBUG
+    IOLog("AirportItlwm: start complete (fNetIf=%p bsd=%p awdl=%d)\n", fNetIf, bsdInterface, fAWDLEnabled);
+#endif
     return true;
 }
 
@@ -1280,6 +1385,12 @@ SInt32 AirportItlwm::apple80211_ioctl(IO80211SkywalkInterface *interface,unsigne
     if (!ml_at_interrupt_context())
         XYLog("%s cmd: %s b1: %d b2: %d\n", __FUNCTION__, convertApple80211IOCTLToString((unsigned int)cmd), b1, b2);
 #ifdef AIRPORT_WCL
+#ifdef DEBUG
+    static uint32_t sIoctlUnsupportedLogs = 0;
+    if (!ml_at_interrupt_context() && sIoctlUnsupportedLogs++ < 256)
+        IOLog("AirportItlwm: apple80211_ioctl unsupported cmd=%u (%s) b1=%d b2=%d\n",
+              (unsigned int)cmd, convertApple80211IOCTLToString((unsigned int)cmd), b1, b2);
+#endif
     return kIOReturnUnsupported;
 #else
     return super::apple80211_ioctl(interface, cmd, data, b1, b2);
@@ -1290,6 +1401,12 @@ SInt32 AirportItlwm::apple80211SkywalkRequest(UInt request,int cmd,IO80211Skywal
 {
     if (!ml_at_interrupt_context())
         XYLog("%s 1 cmd: %s request: %d\n", __FUNCTION__, convertApple80211IOCTLToString(cmd), request);
+#ifdef DEBUG
+    static uint32_t sSkywalk1UnsupportedLogs = 0;
+    if (!ml_at_interrupt_context() && sSkywalk1UnsupportedLogs++ < 256)
+        IOLog("AirportItlwm: apple80211SkywalkRequest(1) unsupported cmd=%d (%s) req=%u data=%p\n",
+              cmd, convertApple80211IOCTLToString(cmd), (unsigned int)request, data);
+#endif
     return kIOReturnUnsupported;
 }
 
@@ -1297,6 +1414,12 @@ SInt32 AirportItlwm::apple80211SkywalkRequest(UInt request,int cmd,IO80211Skywal
 {
     if (!ml_at_interrupt_context())
         XYLog("%s 2 cmd: %s request: %d\n", __FUNCTION__, convertApple80211IOCTLToString(cmd), request);
+#ifdef DEBUG
+    static uint32_t sSkywalk2UnsupportedLogs = 0;
+    if (!ml_at_interrupt_context() && sSkywalk2UnsupportedLogs++ < 256)
+        IOLog("AirportItlwm: apple80211SkywalkRequest(2) unsupported cmd=%d (%s) req=%u data=%p\n",
+              cmd, convertApple80211IOCTLToString(cmd), (unsigned int)request, data);
+#endif
     return kIOReturnUnsupported;
 }
 
@@ -1304,8 +1427,12 @@ IOReturn AirportItlwm::enableAdapter(IONetworkInterface *netif)
 {
 #ifdef AIRPORT_WCL
     IOReturn status = fHalService->enable(netif);
-    if (status != kIOReturnSuccess)
+    if (status != kIOReturnSuccess) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: enableAdapter failed: 0x%x\n", status);
+#endif
         return status;
+    }
 #else
     fHalService->enable(netif);
 #endif

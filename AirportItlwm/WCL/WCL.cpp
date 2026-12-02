@@ -79,9 +79,18 @@ IOReturn AirportItlwmSkywalkInterface::wclCountryUpdateGated(
 bool AirportItlwmSkywalkInterface::initWCL()
 {
     joinTimer = IOTimerEventSource::timerEventSource(this, wclJoinTimeout);
-    if (!joinTimer)
+    if (!joinTimer) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: initWCL failed: joinTimer alloc\n");
+#endif
         return false;
-    return instance->getWorkQueue()->addEventSource(joinTimer) == kIOReturnSuccess;
+    }
+    IOReturn ret = instance->getWorkQueue()->addEventSource(joinTimer);
+#ifdef DEBUG
+    if (ret != kIOReturnSuccess)
+        IOLog("AirportItlwm: initWCL failed: addEventSource=0x%x\n", ret);
+#endif
+    return ret == kIOReturnSuccess;
 }
 
 void AirportItlwmSkywalkInterface::stopWCL()
@@ -209,6 +218,10 @@ IOReturn AirportItlwmSkywalkInterface::wclCommand(OSObject *, void *a0, void *a1
             self->finishWCLScan(kIOReturnAborted);
             return kIOReturnSuccess;
     }
+#ifdef DEBUG
+    IOLog("AirportItlwm: wclCommand unsupported op=%lu arg=%p\n",
+          (unsigned long)uintptr_t(a1), a2);
+#endif
     return kIOReturnUnsupported;
 }
 
@@ -319,8 +332,12 @@ IOReturn AirportItlwmSkywalkInterface::startWCLScan(AirportWCL::ScanRequest &sca
             if (ic->ic_channels[channel].ic_flags &&
                 AirportWCL::scanChannelSelected(scan.channels, true, channel))
                 usable = true;
-        if (!usable)
+        if (!usable) {
+#ifdef DEBUG
+            IOLog("AirportItlwm: WCL scan unsupported: no usable channels (count=%u)\n", scan.channelCount);
+#endif
             return kIOReturnUnsupported;
+        }
     }
     scanPending = true;
     scanCompleted = false;
@@ -366,6 +383,9 @@ IOReturn AirportItlwmSkywalkInterface::startWCLScan(AirportWCL::ScanRequest &sca
     } else {
         int error = ic->ic_newstate(ic, IEEE80211_S_SCAN, -1);
         if (error) {
+#ifdef DEBUG
+            IOLog("AirportItlwm: WCL scan ic_newstate(SCAN) failed: %d (state=%d)\n", error, ic->ic_state);
+#endif
             scanPending = false;
             ic->ic_wcl_scan_requested = false;
             scanSource->cancelTimeout();
@@ -592,28 +612,51 @@ IOReturn AirportItlwmSkywalkInterface::installWCLKey(apple80211_key *key)
 {
     static_assert(sizeof(apple80211_key) == 0x94, "WCL cipher key layout");
     if (!key || !AirportWCL::validCipherKey(key->key_cipher_type, key->key_len,
-            key->key_flags, key->key_index, key->key_rsc_len))
+            key->key_flags, key->key_index, key->key_rsc_len)) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: installWCLKey bad arg key=%p cipher=%u len=%u flags=0x%x idx=%u rsc=%u\n",
+              key, key ? key->key_cipher_type : 0, key ? key->key_len : 0,
+              key ? key->key_flags : 0, key ? key->key_index : 0, key ? key->key_rsc_len : 0);
+#endif
         return kIOReturnBadArgument;
+    }
     auto ic = fHalService->get80211Controller();
     auto ni = ic->ic_bss;
-    if (!ic->ic_wcl_enterprise || !ni || ic->ic_state != IEEE80211_S_RUN)
+    if (!ic->ic_wcl_enterprise || !ni || ic->ic_state != IEEE80211_S_RUN) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: installWCLKey not ready ent=%d bss=%p state=%d\n",
+              ic->ic_wcl_enterprise, ni, ic->ic_state);
+#endif
         return kIOReturnNotReady;
+    }
     if (key->key_cipher_type == APPLE80211_CIPHER_PMK ||
         key->key_cipher_type == APPLE80211_CIPHER_PMKSA ||
         key->key_cipher_type == APPLE80211_CIPHER_MSK) {
         // WCL's native user-client rejects PTK/GTK, and delivers a PMK/MSK
         // instead. Use the existing net80211 four-way/group-key handshake.
-        if (!ieee80211_is_8021x_akm((enum ieee80211_akm)ni->ni_rsnakms))
+        if (!ieee80211_is_8021x_akm((enum ieee80211_akm)ni->ni_rsnakms)) {
+#ifdef DEBUG
+            IOLog("AirportItlwm: installWCLKey non-802.1X akms=0x%x\n", ni->ni_rsnakms);
+#endif
             return kIOReturnBadArgument;
+        }
         uint8_t any = 0;
         for (auto byte : key->key_ea.octet) any |= byte;
-        if (any && !IEEE80211_ADDR_EQ(key->key_ea.octet, ni->ni_bssid))
+        if (any && !IEEE80211_ADDR_EQ(key->key_ea.octet, ni->ni_bssid)) {
+#ifdef DEBUG
+            IOLog("AirportItlwm: installWCLKey bssid mismatch\n");
+#endif
             return kIOReturnBadArgument;
+        }
         auto pmk = ieee80211_pmksa_add(ic, (enum ieee80211_akm)ni->ni_rsnakms,
                                      ni->ni_macaddr, key->key, 0);
         IOReturn result = pmk ? kIOReturnSuccess : kIOReturnNoMemory;
         return result;
     }
+#ifdef DEBUG
+    IOLog("AirportItlwm: installWCLKey unsupported cipher=%u len=%u\n",
+          key->key_cipher_type, key->key_len);
+#endif
     return kIOReturnUnsupported;
 }
 
@@ -622,16 +665,28 @@ IOReturn AirportItlwmSkywalkInterface::accessWCLRSN(apple80211_rsn_ie_data *data
     if (!data) return kIOReturnBadArgument;
     auto ic = fHalService->get80211Controller();
     if (write) {
-        if (!AirportWCL::validRSNOverride(data->ie, data->len))
+        if (!AirportWCL::validRSNOverride(data->ie, data->len)) {
+#ifdef DEBUG
+            IOLog("AirportItlwm: accessWCLRSN write bad arg len=%u\n", data->len);
+#endif
             return kIOReturnBadArgument;
+        }
         // net80211 constructs negotiated IEs for its own key handshake.
+#ifdef DEBUG
+        IOLog("AirportItlwm: accessWCLRSN write unsupported len=%u\n", data->len);
+#endif
         return kIOReturnUnsupported;
 
     }
     const uint8_t *ie = ic->ic_bss ? ic->ic_bss->ni_rsnie : nullptr;
     if (!ie) return kIOReturnNotReady;
     size_t length = size_t(ie[1]) + 2;
-    if (length > sizeof(data->ie)) return kIOReturnBadArgument;
+    if (length > sizeof(data->ie)) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: accessWCLRSN read ie too large (%zu > %zu)\n", length, sizeof(data->ie));
+#endif
+        return kIOReturnBadArgument;
+    }
     bzero(data, sizeof(*data));
     data->version = APPLE80211_VERSION;
     data->len = length;
@@ -643,6 +698,9 @@ IOReturn AirportItlwmSkywalkInterface::beginWCLJoin(apple80211AssocCandidates *r
 {
     AirportWCL::JoinRequest join;
     if (!AirportWCL::decodeJoin(request, 0x2cc, join)) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: WCL join rejected (decodeJoin failed, req=%p)\n", request);
+#endif
         return kIOReturnBadArgument;
     }
     return startWCLJoin(join);
@@ -671,6 +729,11 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
         return kIOReturnSuccess;
     }
     if (!supported || !(ic->ic_if.if_flags & IFF_RUNNING) || joinPending || scanPending) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: WCL join rejected supported=%d flags=0x%x joinPending=%d scanPending=%d auth=(0x%x,0x%x) keyLen=%u\n",
+              supported, ic->ic_if.if_flags, joinPending, scanPending,
+              join.lowerAuth, join.upperAuth, join.keyLength);
+#endif
         explicit_bzero(&join, sizeof(join));
         return !supported ? kIOReturnUnsupported : kIOReturnBusy;
     }
@@ -709,6 +772,9 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
         }
         int error = ieee80211_ioctl_setwpaparms(ic, &wpa);
         if (error && error != ENETRESET) {
+#ifdef DEBUG
+            IOLog("AirportItlwm: WCL join setwpaparms failed: %d\n", error);
+#endif
             explicit_bzero(&join, sizeof(join));
             return kIOReturnBadArgument;
         }

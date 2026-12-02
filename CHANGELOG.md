@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.106] — 2026-12-02
+
+### Added
+- Added `#ifdef DEBUG` `IOLog` diagnostics in `AirportItlwmV2.cpp` (`initCCLogs` failure branches, `start` entry/version/failure/completion, `enableAdapter`, and `apple80211_ioctl`/`apple80211SkywalkRequest` unsupported calls) and `WCL/WCL.cpp` (`initWCL`, `wclCommand`, scan/join/key/RSN rejection paths) so `DEBUG` builds surface bring-up and macOS 27 ABI failures in `dmesg` / `log show`.
+
 ## [2.7.105] — 2026-12-02
 
 ### Added
