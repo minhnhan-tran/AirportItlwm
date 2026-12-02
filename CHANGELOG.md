@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.107] — 2026-12-02
+
+### Added
+- Added `#ifdef DEBUG` `IOLog` diagnostics across normal Wi-Fi control paths:
+  - `AirportItlwmV2.cpp`: `enable`/`disable`, `configureInterface` error branches, `setLinkStatus` / `setLinkStateGated` up/down transitions and deauth reasons, `setHardwareAddress` validation/error/MAC-change restart logs, `disableAdapter`, `setPowerStateOff`/`setPowerStateOn`.
+  - `WCL/WCL.cpp`: `beginWCLScan` deferrals, `startWCLScan` busy/not-ready/state errors, `finishWCLScan`, `startWCLJoin` deferral/start/`ic_newstate` failure, `finishWCLJoin`, `wclJoinTimeout`, `leaveWCLNetwork`, `postWCLLinkUp`, `handleWCLLink`, and `handleWCLEvent` (`DRIVER_RESET_BEGIN`, `DRIVER_READY`/`DRIVER_STOPPED`, `STA_ASSOC_DONE`, `STA_DEAUTH`).
+  - `AirportItlwmSkywalkInterface.cpp`: `setCIPHER_KEY`, `setASSOCIATE`, `setDISASSOCIATE`, and `setSCAN_REQ`.
+
 ## [2.7.106] — 2026-12-02
 
 ### Added

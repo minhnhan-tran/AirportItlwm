@@ -692,6 +692,9 @@ void *AirportItlwm::getFaultReporterFromDriver()
 IOReturn AirportItlwm::enable(IO80211SkywalkInterface *netif)
 {
     XYLog("%s\n", __PRETTY_FUNCTION__);
+#ifdef DEBUG
+    IOLog("AirportItlwm: enable(netif=%p, power_state=%d)\n", netif, power_state);
+#endif
     super::enable(netif);
     _fCommandGate->enable();
     if (power_state)
@@ -702,6 +705,9 @@ IOReturn AirportItlwm::enable(IO80211SkywalkInterface *netif)
 IOReturn AirportItlwm::disable(IO80211SkywalkInterface *netif)
 {
     XYLog("%s\n", __PRETTY_FUNCTION__);
+#ifdef DEBUG
+    IOLog("AirportItlwm: disable(netif=%p)\n", netif);
+#endif
     super::disable(netif);
     setLinkStatus(kIONetworkLinkValid);
     return kIOReturnSuccess;
@@ -714,6 +720,9 @@ bool AirportItlwm::configureInterface(IONetworkInterface *netif)
 
     if (super::configureInterface(netif) == false) {
         XYLog("super failed\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: configureInterface failed: super::configureInterface(netif=%p)\n", netif);
+#endif
         return false;
     }
 #if defined(AIRPORT_WCL) && __IO80211_TARGET != __MAC_15_2
@@ -726,6 +735,9 @@ bool AirportItlwm::configureInterface(IONetworkInterface *netif)
     nd = netif->getParameter(kIONetworkStatsKey);
     if (!nd || !(fpNetStats = (IONetworkStats *)nd->getBuffer())) {
         XYLog("network statistics buffer unavailable?\n");
+#ifdef DEBUG
+        IOLog("AirportItlwm: configureInterface failed: kIONetworkStatsKey unavailable (nd=%p)\n", nd);
+#endif
         return false;
     }
     ifp->netStat = fpNetStats;
@@ -733,10 +745,15 @@ bool AirportItlwm::configureInterface(IONetworkInterface *netif)
     fpNetStats->collisions = 0;
 #ifdef __PRIVATE_SPI__
 #ifdef AIRPORT_WCL
-    if (netif->configureOutputPullModel(fHalService->getDriverInfo()->getTxQueueSize(),
+    IOReturn pmRet = netif->configureOutputPullModel(fHalService->getDriverInfo()->getTxQueueSize(),
         kIONetworkWorkLoopSynchronous, 0,
-        IOEthernetInterface::kOutputPacketSchedulingModelNormal, 0) != kIOReturnSuccess)
+        IOEthernetInterface::kOutputPacketSchedulingModelNormal, 0);
+    if (pmRet != kIOReturnSuccess) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: configureInterface failed: configureOutputPullModel=0x%x\n", pmRet);
+#endif
         return false;
+    }
 #else
     netif->configureOutputPullModel(fHalService->getDriverInfo()->getTxQueueSize(), 0, 0, IOEthernetInterface::kOutputPacketSchedulingModelNormal, 0);
 #endif
@@ -820,12 +837,21 @@ setLinkStatus(UInt32 status, const IONetworkMedium * activeMedium, UInt64 speed,
     currentStatus = status;
     if (fNetIf) {
         if (status & kIONetworkLinkActive) {
+#ifdef DEBUG
+            IOLog("AirportItlwm: setLinkStatus UP status=0x%x prev=0x%x speed=%llu\n",
+                  (unsigned int)status, (unsigned int)currentStatus, (unsigned long long)speed);
+#endif
 #ifdef __PRIVATE_SPI__
             bsdInterface->startOutputThread();
 #endif
             getCommandGate()->runAction(setLinkStateGated, (void *)kIO80211NetworkLinkUp, (void *)0);
 //            fNetIf->setLinkQualityMetric(100);
         } else if (!(status & kIONetworkLinkNoNetworkChange)) {
+#ifdef DEBUG
+            IOLog("AirportItlwm: setLinkStatus DOWN status=0x%x prev=0x%x deauth_reason=%d\n",
+                  (unsigned int)status, (unsigned int)currentStatus,
+                  fHalService->get80211Controller()->ic_deauth_reason);
+#endif
 #ifdef __PRIVATE_SPI__
             bsdInterface->stopOutputThread();
             bsdInterface->flushOutputQueue();
@@ -842,6 +868,10 @@ IOReturn AirportItlwm::
 setLinkStateGated(OSObject *target, void *arg0, void *arg1, void *arg2, void *arg3)
 {
     AirportItlwm *that = OSDynamicCast(AirportItlwm, target);
+#ifdef DEBUG
+    IOLog("AirportItlwm: setLinkStateGated state=%d reason=%u\n",
+          (int)(uint64_t)arg0, (unsigned int)(uint64_t)arg1);
+#endif
 #ifdef AIRPORT_WCL
     that->bsdInterface->setLinkState((IO80211LinkState)(uint64_t)arg0);
     static_cast<AirportItlwmSkywalkInterface *>(that->fNetIf)->handleWCLLink(
@@ -849,6 +879,10 @@ setLinkStateGated(OSObject *target, void *arg0, void *arg1, void *arg2, void *ar
     return kIOReturnSuccess;
 #else
     IOReturn ret = that->fNetIf->setLinkState((IO80211LinkState)(uint64_t)arg0, (unsigned int)(uint64_t)arg1);
+#ifdef DEBUG
+    if (ret != kIOReturnSuccess)
+        IOLog("AirportItlwm: setLinkStateGated fNetIf->setLinkState failed: 0x%x\n", ret);
+#endif
     that->fNetIf->setRunningState((IO80211LinkState)(uint64_t)arg0 == kIO80211NetworkLinkUp);
     that->fNetIf->postMessage(APPLE80211_M_LINK_CHANGED, NULL, 0, false);
     that->fNetIf->postMessage(APPLE80211_M_BSSID_CHANGED, NULL, 0, false);
@@ -1017,25 +1051,44 @@ IOReturn AirportItlwm::getHardwareAddress(IOEthernetAddress *addrP)
 
 IOReturn AirportItlwm::setHardwareAddress(const void *addrP, UInt32 addrBytes)
 {
-    if (!fNetIf || !addrP)
+    if (!fNetIf || !addrP) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setHardwareAddress failed: null fNetIf=%p addrP=%p\n", fNetIf, addrP);
+#endif
         return kIOReturnError;
+    }
 #ifdef AIRPORT_WCL
     const UInt8 *address = static_cast<const UInt8 *>(addrP);
     auto ic = fHalService->get80211Controller();
     bool initializing = (ic->ic_if.if_flags & IFF_UP) && !(ic->ic_if.if_flags & IFF_RUNNING);
     auto update = AirportWCL::planMacUpdate(ic->ic_myaddr, address, addrBytes, initializing);
-    if (update == AirportWCL::MacUpdate::Invalid)
+    if (update == AirportWCL::MacUpdate::Invalid) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setHardwareAddress failed: invalid len=%u\n", (unsigned int)addrBytes);
+#endif
         return kIOReturnBadArgument;
+    }
     if (update == AirportWCL::MacUpdate::Busy) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setHardwareAddress rejected: busy (if_flags=0x%x)\n", (unsigned int)ic->ic_if.if_flags);
+#endif
         return kIOReturnBusy;
     }
-    if (!bsdInterface || !bsdInterface->getIfnet())
+    if (!bsdInterface || !bsdInterface->getIfnet()) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setHardwareAddress failed: bsdInterface not ready\n");
+#endif
         return kIOReturnNotReady;
+    }
     // WCL calls this directly, bypassing IOEthernetInterface's normal MAC ioctl.
     // Update the BSD address used by DHCP/ARP as well as the firmware address.
     errno_t error = ifnet_set_lladdr(bsdInterface->getIfnet(), address, addrBytes);
-    if (error)
+    if (error) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setHardwareAddress failed: ifnet_set_lladdr=%d\n", error);
+#endif
         return kIOReturnError;
+    }
     bsdInterface->setProperty(kIOMACAddress, const_cast<UInt8 *>(address), addrBytes);
     // WCL replays the current address after every driver-available notification.
     // Keep BSD synchronized, but do not restart firmware for a replay.
@@ -1047,8 +1100,17 @@ IOReturn AirportItlwm::setHardwareAddress(const void *addrP, UInt32 addrBytes)
 #ifdef AIRPORT_WCL
     if (ic->ic_if.if_flags & IFF_RUNNING) {
         ic->ic_wcl_mac_reconfig = true;
+#ifdef DEBUG
+        IOLog("AirportItlwm: setHardwareAddress: restarting firmware for MAC change %02x:%02x:%02x:%02x:%02x:%02x\n",
+              address[0], address[1], address[2], address[3], address[4], address[5]);
+#endif
 #else
     if (fHalService->get80211Controller()->ic_state > IEEE80211_S_INIT) {
+#ifdef DEBUG
+        const UInt8 *address = static_cast<const UInt8 *>(addrP);
+        IOLog("AirportItlwm: setHardwareAddress: restarting firmware for MAC change %02x:%02x:%02x:%02x:%02x:%02x\n",
+              address[0], address[1], address[2], address[3], address[4], address[5]);
+#endif
 #endif
         fHalService->disable(bsdInterface);
         fHalService->enable(bsdInterface);
@@ -1443,6 +1505,9 @@ IOReturn AirportItlwm::enableAdapter(IONetworkInterface *netif)
 
 void AirportItlwm::disableAdapter(IONetworkInterface *netif)
 {
+#ifdef DEBUG
+    IOLog("AirportItlwm: disableAdapter(netif=%p)\n", netif);
+#endif
     watchdogTimer->cancelTimeout();
     watchdogTimer->disable();
     fHalService->disable(netif);
@@ -1607,6 +1672,9 @@ IOReturn AirportItlwm::registerWithPolicyMaker(IOService *policyMaker)
 void AirportItlwm::setPowerStateOff()
 {
     XYLog("%s\n", __FUNCTION__);
+#ifdef DEBUG
+    IOLog("AirportItlwm: setPowerStateOff\n");
+#endif
     pmPowerState = kPowerStateOff;
     disableAdapter(bsdInterface);
     pmPolicyMaker->acknowledgeSetPowerState();
@@ -1615,6 +1683,9 @@ void AirportItlwm::setPowerStateOff()
 void AirportItlwm::setPowerStateOn()
 {
     XYLog("%s\n", __FUNCTION__);
+#ifdef DEBUG
+    IOLog("AirportItlwm: setPowerStateOn\n");
+#endif
     pmPowerState = kPowerStateOn;
     pmPolicyMaker->acknowledgeSetPowerState();
 }

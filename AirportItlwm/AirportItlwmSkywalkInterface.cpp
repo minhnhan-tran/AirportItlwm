@@ -481,10 +481,18 @@ setCIPHER_KEY(struct apple80211_key *key)
         case APPLE80211_CIPHER_WEP_40:
         case APPLE80211_CIPHER_WEP_104:
             XYLog("Setting WEP key %d is not supported\n", key->key_index);
+#ifdef DEBUG
+            IOLog("AirportItlwm: setCIPHER_KEY unsupported WEP cipher=%u idx=%d\n",
+                  key->key_cipher_type, key->key_index);
+#endif
             break;
         case APPLE80211_CIPHER_TKIP:
         case APPLE80211_CIPHER_AES_OCB:
         case APPLE80211_CIPHER_AES_CCM:
+#ifdef DEBUG
+            IOLog("AirportItlwm: setCIPHER_KEY cipher=%u flags=0x%x idx=%d len=%u\n",
+                  key->key_cipher_type, key->key_flags, key->key_index, key->key_len);
+#endif
             switch (key->key_flags) {
                 case 4: // PTK
                     setPTK(key->key, key->key_len);
@@ -496,14 +504,23 @@ setCIPHER_KEY(struct apple80211_key *key)
             break;
         case APPLE80211_CIPHER_PMK:
             XYLog("Setting WPA PMK is not supported\n");
+#ifdef DEBUG
+            IOLog("AirportItlwm: setCIPHER_KEY unsupported PMK\n");
+#endif
             break;
         case APPLE80211_CIPHER_MSK:
             XYLog("Setting MSK\n");
+#ifdef DEBUG
+            IOLog("AirportItlwm: setCIPHER_KEY MSK len=%u\n", key->key_len);
+#endif
             ieee80211_pmksa_add(fHalService->get80211Controller(), IEEE80211_AKM_8021X,
                                 fHalService->get80211Controller()->ic_bss->ni_macaddr, key->key, 0);
             break;
         case APPLE80211_CIPHER_PMKSA:
             XYLog("Setting WPA PMKSA\n");
+#ifdef DEBUG
+            IOLog("AirportItlwm: setCIPHER_KEY PMKSA len=%u\n", key->key_len);
+#endif
             ieee80211_pmksa_add(fHalService->get80211Controller(), IEEE80211_AKM_8021X,
                                 fHalService->get80211Controller()->ic_bss->ni_macaddr, key->key, 0);
             break;
@@ -883,14 +900,33 @@ setASSOCIATE(struct apple80211_assoc_data *ad)
     struct apple80211_authtype_data auth_type_data;
     struct ieee80211com *ic = fHalService->get80211Controller();
 
-    if (!ad)
+    if (!ad) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setASSOCIATE failed: null data\n");
+#endif
         return kIOReturnError;
+    }
+#ifdef DEBUG
+    IOLog("AirportItlwm: setASSOCIATE mode=%u bssid=%02x:%02x:%02x:%02x:%02x:%02x auth=(0x%x,0x%x) state=%d\n",
+          ad->ad_mode,
+          ad->ad_bssid.octet[0], ad->ad_bssid.octet[1], ad->ad_bssid.octet[2],
+          ad->ad_bssid.octet[3], ad->ad_bssid.octet[4], ad->ad_bssid.octet[5],
+          ad->ad_auth_lower, ad->ad_auth_upper, ic->ic_state);
+#endif
     
-    if (ic->ic_state < IEEE80211_S_SCAN)
+    if (ic->ic_state < IEEE80211_S_SCAN) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setASSOCIATE skipped: state=%d < SCAN\n", ic->ic_state);
+#endif
         return kIOReturnSuccess;
+    }
     
-    if (ic->ic_state == IEEE80211_S_ASSOC || ic->ic_state == IEEE80211_S_AUTH)
+    if (ic->ic_state == IEEE80211_S_ASSOC || ic->ic_state == IEEE80211_S_AUTH) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setASSOCIATE skipped: already connecting state=%d\n", ic->ic_state);
+#endif
         return kIOReturnSuccess;
+    }
 
     if (ad->ad_mode != APPLE80211_AP_MODE_IBSS) {
         disassocIsVoluntary = false;
@@ -923,15 +959,26 @@ setDISASSOCIATE(struct apple80211_disassoc_data *ad)
 {
     XYLog("%s\n", __FUNCTION__);
     struct ieee80211com *ic = fHalService->get80211Controller();
+#ifdef DEBUG
+    IOLog("AirportItlwm: setDISASSOCIATE state=%d\n", ic->ic_state);
+#endif
 
-    if (ic->ic_state < IEEE80211_S_SCAN)
+    if (ic->ic_state < IEEE80211_S_SCAN) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setDISASSOCIATE skipped: state=%d < SCAN\n", ic->ic_state);
+#endif
         return kIOReturnSuccess;
+    }
     
     if (ic->ic_state > IEEE80211_S_AUTH && ic->ic_bss != NULL)
         IEEE80211_SEND_MGMT(ic, ic->ic_bss, IEEE80211_FC0_SUBTYPE_DEAUTH, IEEE80211_REASON_AUTH_LEAVE);
     
-    if (ic->ic_state == IEEE80211_S_ASSOC || ic->ic_state == IEEE80211_S_AUTH)
+    if (ic->ic_state == IEEE80211_S_ASSOC || ic->ic_state == IEEE80211_S_AUTH) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setDISASSOCIATE skipped: state=%d\n", ic->ic_state);
+#endif
         return kIOReturnSuccess;
+    }
     
     disassocIsVoluntary = true;
 
@@ -1060,8 +1107,12 @@ IOReturn AirportItlwmSkywalkInterface::
 setSCAN_REQ(struct apple80211_scan_data *sd)
 {
 #if defined(AIRPORT_WCL) && __IO80211_TARGET != __MAC_15_2
-    if (!sd || fScanResultWrapping)
+    if (!sd || fScanResultWrapping) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setSCAN_REQ failed: sd=%p wrapping=%d\n", sd, fScanResultWrapping);
+#endif
         return 22;
+    }
     return beginLegacyScan(sd);
 #else
     struct ieee80211com *ic = fHalService->get80211Controller();
@@ -1077,10 +1128,22 @@ setSCAN_REQ(struct apple80211_scan_data *sd)
           sd->ssid,
           ether_sprintf(sd->bssid.octet));
 #endif
-    if (fScanResultWrapping)
+    if (fScanResultWrapping) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setSCAN_REQ rejected: fScanResultWrapping=1\n");
+#endif
         return 22;
-    if (ic->ic_state <= IEEE80211_S_INIT)
+    }
+    if (ic->ic_state <= IEEE80211_S_INIT) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: setSCAN_REQ rejected: state=%d <= INIT\n", ic->ic_state);
+#endif
         return 22;
+    }
+#ifdef DEBUG
+    IOLog("AirportItlwm: setSCAN_REQ type=%u ch=%u ssid_len=%u state=%d\n",
+          sd->scan_type, sd->num_channels, sd->ssid_len, ic->ic_state);
+#endif
     if (sd->scan_type == APPLE80211_SCAN_TYPE_FAST || sd->scan_type == APPLE80211_SCAN_TYPE_PASSIVE) {
         if (scanSource) {
             scanSource->setTimeoutMS(100);

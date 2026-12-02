@@ -302,6 +302,10 @@ IOReturn AirportItlwmSkywalkInterface::beginWCLScan(apple80211ScanRequest *reque
     if ((ic->ic_if.if_flags & IFF_UP) && !scanPending && !joinPending &&
         (ic->ic_wcl_mac_reconfig || !(ic->ic_if.if_flags & IFF_RUNNING) ||
          ic->ic_state == IEEE80211_S_INIT)) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: WCL scan deferred (reconfig=%d if_flags=0x%x state=%d)\n",
+              ic->ic_wcl_mac_reconfig, (unsigned int)ic->ic_if.if_flags, ic->ic_state);
+#endif
         deferredScan = scan;
         scanDeferred = scanPending = true;
         scanCompleted = scanSkipCompletion = false;
@@ -320,12 +324,26 @@ IOReturn AirportItlwmSkywalkInterface::beginWCLScan(apple80211ScanRequest *reque
 IOReturn AirportItlwmSkywalkInterface::startWCLScan(AirportWCL::ScanRequest &scan)
 {
     ieee80211com *ic = fHalService->get80211Controller();
-    if (!(ic->ic_if.if_flags & IFF_RUNNING))
+    if (!(ic->ic_if.if_flags & IFF_RUNNING)) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: startWCLScan rejected: not ready (if_flags=0x%x)\n",
+              (unsigned int)ic->ic_if.if_flags);
+#endif
         return kIOReturnNotReady;
-    if (scanPending || joinPending || (ic->ic_flags & IEEE80211_F_BGSCAN))
+    }
+    if (scanPending || joinPending || (ic->ic_flags & IEEE80211_F_BGSCAN)) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: startWCLScan busy (scanPending=%d joinPending=%d bgscan=%d)\n",
+              scanPending, joinPending, (ic->ic_flags & IEEE80211_F_BGSCAN) != 0);
+#endif
         return kIOReturnBusy;
-    if (ic->ic_state == IEEE80211_S_AUTH || ic->ic_state == IEEE80211_S_ASSOC)
+    }
+    if (ic->ic_state == IEEE80211_S_AUTH || ic->ic_state == IEEE80211_S_ASSOC) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: startWCLScan busy (state=%d)\n", ic->ic_state);
+#endif
         return kIOReturnBusy;
+    }
     if (scan.channelCount) {
         bool usable = false;
         for (unsigned channel = 1; channel <= IEEE80211_CHAN_MAX; ++channel)
@@ -417,6 +435,10 @@ void AirportItlwmSkywalkInterface::finishWCLScan(IOReturn status)
     if (!scanPending)
         return;
     bool notifyWCL = !legacyScanOnly;
+#ifdef DEBUG
+    IOLog("AirportItlwm: finishWCLScan status=0x%x results=%u notifyWCL=%d legacy=%d\n",
+          status, status == kIOReturnSuccess ? wclScanResultCount : 0, notifyWCL, legacyScanPending);
+#endif
     legacyScanOnly = false;
     scanDeferred = false;
     scanPending = false;
@@ -721,6 +743,12 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
     if (supported && !joinPending && (ic->ic_if.if_flags & IFF_UP) &&
         (ic->ic_wcl_mac_reconfig || !(ic->ic_if.if_flags & IFF_RUNNING) ||
          ic->ic_state == IEEE80211_S_INIT)) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: WCL join deferred bssid=%02x:%02x:%02x:%02x:%02x:%02x (reconfig=%d if_flags=0x%x state=%d)\n",
+              join.bssid[0], join.bssid[1], join.bssid[2],
+              join.bssid[3], join.bssid[4], join.bssid[5],
+              ic->ic_wcl_mac_reconfig, (unsigned int)ic->ic_if.if_flags, ic->ic_state);
+#endif
         deferredJoin = join;
         memcpy(joinBSSID, join.bssid, sizeof(joinBSSID));
         explicit_bzero(&join, sizeof(join));
@@ -845,6 +873,9 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
         ic->ic_newstate(ic, IEEE80211_S_SCAN, -1);
     }
     if (ic->ic_state != IEEE80211_S_SCAN && ic->ic_newstate(ic, IEEE80211_S_SCAN, -1)) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: startWCLJoin failed: ic_newstate(SCAN) from state=%d\n", ic->ic_state);
+#endif
         joinPending = false;
         joinTimer->cancelTimeout();
         ic->ic_wcl_join_requested = false;
@@ -853,6 +884,12 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
         explicit_bzero(ic->ic_psk, sizeof(ic->ic_psk));
         return kIOReturnError;
     }
+#ifdef DEBUG
+    IOLog("AirportItlwm: startWCLJoin started bssid=%02x:%02x:%02x:%02x:%02x:%02x auth=(0x%x,0x%x) personal=%d enterprise=%d\n",
+          joinBSSID[0], joinBSSID[1], joinBSSID[2],
+          joinBSSID[3], joinBSSID[4], joinBSSID[5],
+          join.lowerAuth, join.upperAuth, personal, enterprise);
+#endif
     return kIOReturnSuccess;
 }
 
@@ -879,6 +916,12 @@ void AirportItlwmSkywalkInterface::finishWCLJoin(uint16_t status, uint16_t reaso
 {
     if (!joinPending)
         return;
+#ifdef DEBUG
+    IOLog("AirportItlwm: finishWCLJoin status=%u reason=%u driverStatus=0x%x bssid=%02x:%02x:%02x:%02x:%02x:%02x\n",
+          status, reason, driverStatus,
+          joinBSSID[0], joinBSSID[1], joinBSSID[2],
+          joinBSSID[3], joinBSSID[4], joinBSSID[5]);
+#endif
     AirportWCL::ConnectionEvent event = {};
     event.status = status;
     event.reason = reason;
@@ -904,6 +947,11 @@ void AirportItlwmSkywalkInterface::wclJoinTimeout(OSObject *owner, IOTimerEventS
 {
     auto self = OSDynamicCast(AirportItlwmSkywalkInterface, owner);
     if (self && !self->wclStopping) {
+#ifdef DEBUG
+        IOLog("AirportItlwm: wclJoinTimeout bssid=%02x:%02x:%02x:%02x:%02x:%02x\n",
+              self->joinBSSID[0], self->joinBSSID[1], self->joinBSSID[2],
+              self->joinBSSID[3], self->joinBSSID[4], self->joinBSSID[5]);
+#endif
         self->finishWCLJoin(1, 1004, kIOReturnTimeout);
         self->leaveWCLNetwork();
     }
@@ -912,6 +960,10 @@ void AirportItlwmSkywalkInterface::wclJoinTimeout(OSObject *owner, IOTimerEventS
 IOReturn AirportItlwmSkywalkInterface::leaveWCLNetwork()
 {
     ieee80211com *ic = fHalService->get80211Controller();
+#ifdef DEBUG
+    IOLog("AirportItlwm: leaveWCLNetwork state=%d joinPending=%d portAuthorized=%d\n",
+          ic->ic_state, joinPending, portAuthorized);
+#endif
     portAuthorized = false;
     updateWCLLinkQuality(true);
     joinPending = false;
@@ -982,6 +1034,11 @@ IOReturn AirportItlwmSkywalkInterface::abortWCLJoin()
 
 void AirportItlwmSkywalkInterface::postWCLLinkUp()
 {
+#ifdef DEBUG
+    IOLog("AirportItlwm: postWCLLinkUp bssid=%02x:%02x:%02x:%02x:%02x:%02x\n",
+          joinBSSID[0], joinBSSID[1], joinBSSID[2],
+          joinBSSID[3], joinBSSID[4], joinBSSID[5]);
+#endif
     AirportWCL::FirstBeaconEvent event = {};
     memcpy(event.peer.bssid, joinBSSID, 6);
     firstBeaconNotified = true;
@@ -999,6 +1056,10 @@ void AirportItlwmSkywalkInterface::handleWCLLink(bool up)
 {
     if (wclStopping)
         return;
+#ifdef DEBUG
+    IOLog("AirportItlwm: handleWCLLink up=%d joinPending=%d assoc=%d firstBeacon=%d held=%d valid=%d\n",
+          up, joinPending, assocNotified, firstBeaconNotified, wclFirstBeaconHeld, wclBssValid);
+#endif
     portAuthorized = up;
     if (!up && wclLinkIndicated) {
         AirportWCL::LinkStatusEvent event = {};
@@ -1033,6 +1094,9 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
             deferWCLCountryUpdate();
             break;
         case IEEE80211_EVT_DRIVER_RESET_BEGIN: {
+#ifdef DEBUG
+            IOLog("AirportItlwm: WCL event DRIVER_RESET_BEGIN (mac_reconfig=%d)\n", ic->ic_wcl_mac_reconfig);
+#endif
             portAuthorized = false;
             updateWCLLinkQuality(true);
             if (ic->ic_wcl_mac_reconfig) {
@@ -1058,6 +1122,11 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
         case IEEE80211_EVT_DRIVER_READY:
         case IEEE80211_EVT_DRIVER_STOPPED: {
             bool ready = code == IEEE80211_EVT_DRIVER_READY;
+#ifdef DEBUG
+            IOLog("AirportItlwm: WCL event %s (mac_reconfig=%d scanPending=%d joinPending=%d)\n",
+                  ready ? "DRIVER_READY" : "DRIVER_STOPPED",
+                  ic->ic_wcl_mac_reconfig, scanPending, joinPending);
+#endif
             if (!ready) {
                 // Hold a pending scan across the restart that applies a MAC address.
                 if (ic->ic_wcl_mac_reconfig && scanPending && !wclStopping) {
@@ -1179,6 +1248,10 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
             }
             break;
         case IEEE80211_EVT_STA_ASSOC_DONE:
+#ifdef DEBUG
+            IOLog("AirportItlwm: WCL event STA_ASSOC_DONE status=%d joinPending=%d assocNotified=%d\n",
+                  ic->ic_assoc_status, joinPending, assocNotified);
+#endif
             if (joinPending && !assocNotified) {
                 AirportWCL::AssociationEvent event = {};
                 event.status = ic->ic_assoc_status;
@@ -1191,6 +1264,10 @@ void AirportItlwmSkywalkInterface::handleWCLEvent(int code, void *data)
             }
             break;
         case IEEE80211_EVT_STA_DEAUTH: {
+#ifdef DEBUG
+            IOLog("AirportItlwm: WCL event STA_DEAUTH reason=%d joinPending=%d\n",
+                  ic->ic_deauth_reason, joinPending);
+#endif
             portAuthorized = false;
             updateWCLLinkQuality(true);
             AirportWCL::DeauthEvent event = {};
