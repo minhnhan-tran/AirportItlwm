@@ -1387,16 +1387,18 @@ static IOReturn handleAssocTranslate(IOUserClient *self,
                                      IOByteCount minSize,
                                      IOByteCount lenOff)
 {
-    uint8_t *buf = static_cast<uint8_t *>(IOMalloc(kAssocDataOldSize + kAssocDataNewSize));
+    // orig holds the caller's full 0x38c-byte window so it can be restored byte-for-byte.
+    const size_t bufSize = (size_t)kAssocDataNewSize * 2;
+    uint8_t *buf = static_cast<uint8_t *>(IOMalloc(bufSize));
     if (!buf) {
         inDesc->complete();
         return sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
     }
     uint8_t *orig = buf;
-    uint8_t *translated = buf + kAssocDataOldSize;
+    uint8_t *translated = buf + kAssocDataNewSize;
 
-    if (inDesc->readBytes(kIOUC_InlineDataOff, orig, kAssocDataOldSize) != kAssocDataOldSize) {
-        IOFree(buf, kAssocDataOldSize + kAssocDataNewSize);
+    if (inDesc->readBytes(kIOUC_InlineDataOff, orig, kAssocDataNewSize) != kAssocDataNewSize) {
+        IOFree(buf, bufSize);
         inDesc->complete();
         return sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
     }
@@ -1408,12 +1410,10 @@ static IOReturn handleAssocTranslate(IOUserClient *self,
     if (inDesc->writeBytes(kIOUC_InlineDataOff, translated, kAssocDataNewSize) == kAssocDataNewSize &&
         inDesc->writeBytes(lenOff, &newLen, sizeof(newLen)) == sizeof(newLen)) {
         IOReturn rc = sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
-        memset(translated, 0, kAssocDataNewSize);
-        memcpy(translated, orig, kAssocDataOldSize);
-        inDesc->writeBytes(kIOUC_InlineDataOff, translated, kAssocDataNewSize);
+        inDesc->writeBytes(kIOUC_InlineDataOff, orig, kAssocDataNewSize);
         inDesc->writeBytes(lenOff, &oldLen, sizeof(oldLen));
         inDesc->complete();
-        IOFree(buf, kAssocDataOldSize + kAssocDataNewSize);
+        IOFree(buf, bufSize);
 #ifdef DEBUG
         if (sUCLogCount < 256) {
             OSIncrementAtomic(&sUCLogCount);
@@ -1424,7 +1424,7 @@ static IOReturn handleAssocTranslate(IOUserClient *self,
     }
 
     // Restore partial in-place write before copy fallback.
-    inDesc->writeBytes(kIOUC_InlineDataOff, orig, kAssocDataOldSize);
+    inDesc->writeBytes(kIOUC_InlineDataOff, orig, kAssocDataNewSize);
 
     IOByteCount copyLen = inDesc->getLength();
     if (copyLen >= minSize) {
@@ -1437,7 +1437,7 @@ static IOReturn handleAssocTranslate(IOUserClient *self,
                 IOExternalMethodArguments argsCopy = *arguments;
                 argsCopy.structureInputDescriptor = tmpDesc;
                 inDesc->complete();
-                IOFree(buf, kAssocDataOldSize + kAssocDataNewSize);
+                IOFree(buf, bufSize);
                 IOReturn rc = sOrigUCExternalMethod(self, selector, &argsCopy, dispatch, target, reference);
                 tmpDesc->release();
 #ifdef DEBUG
@@ -1452,7 +1452,7 @@ static IOReturn handleAssocTranslate(IOUserClient *self,
         }
     }
 
-    IOFree(buf, kAssocDataOldSize + kAssocDataNewSize);
+    IOFree(buf, bufSize);
     inDesc->complete();
     return sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
 }

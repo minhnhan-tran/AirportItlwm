@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.113] — 2026-12-02
+
+### Fixed
+- The macOS 27 ASSOCIATE translation now restores the caller's input buffer byte-for-byte (the full 0x38c window) instead of zero-padding past 0x290.
+
 ## [2.7.112] — 2026-12-02
 
 ### Fixed
