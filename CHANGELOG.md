@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.111] — 2026-12-02
+
+### Changed
+- DEBUG builds only: the macOS 27 `IO80211APIUserClient::externalMethod` hook now logs non-GET requests (SET ioctls), failed non-scan requests, and ASSOCIATE / CIPHER_KEY / AUTH_TYPE requests via `IOLog`, to diagnose join failures (`-3900`). Release builds are unchanged.
+
 ## [2.7.110] — 2026-12-02
 
 ### Fixed

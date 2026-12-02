@@ -1386,20 +1386,11 @@ static IOReturn hookedUCExternalMethod(IOUserClient *self,
         if (inDesc->getLength() >= minSize && inDesc->prepare() == kIOReturnSuccess) {
             uint32_t magic = 0, reqType = 0, reqLen = 0;
             bool needClamp = false;
-            if (inDesc->readBytes(0, &magic, sizeof(magic)) == sizeof(magic) &&
-                inDesc->readBytes(typeOff, &reqType, sizeof(reqType)) == sizeof(reqType) &&
-                inDesc->readBytes(lenOff, &reqLen, sizeof(reqLen)) == sizeof(reqLen)) {
-#ifdef DEBUG
-                if ((reqType == APPLE80211_IOC_SCAN_RESULT || reqType == APPLE80211_IOC_CURRENT_NETWORK || sUCLogCount < 8) &&
-                    sUCLogCount < 32) {
-                    OSIncrementAtomic(&sUCLogCount);
-                    IOLog("AirportItlwm: UC sel=%u magic=0x%x type=%u len=0x%x inLen=%llu outSz=%u outDesc=%llu\n",
-                          selector, magic, reqType, reqLen,
-                          (unsigned long long)inDesc->getLength(),
-                          arguments->structureOutputSize,
-                          arguments->structureOutputDescriptor ? (unsigned long long)arguments->structureOutputDescriptor->getLength() : 0ULL);
-                }
-#endif
+            bool haveHeader =
+                (inDesc->readBytes(0, &magic, sizeof(magic)) == sizeof(magic) &&
+                 inDesc->readBytes(typeOff, &reqType, sizeof(reqType)) == sizeof(reqType) &&
+                 inDesc->readBytes(lenOff, &reqLen, sizeof(reqLen)) == sizeof(reqLen));
+            if (haveHeader) {
                 if (isApple80211ReqMagic(magic) &&
                     (reqType == APPLE80211_IOC_SCAN_RESULT || reqType == APPLE80211_IOC_CURRENT_NETWORK) &&
                     (reqLen == kScanResultNewSize ||
@@ -1434,7 +1425,7 @@ static IOReturn hookedUCExternalMethod(IOUserClient *self,
                                         zeroScanResultTail(arguments);
                                     tmpDesc->release();
 #ifdef DEBUG
-                                    if (sUCLogCount < 48) {
+                                    if (sUCLogCount < 64) {
                                         OSIncrementAtomic(&sUCLogCount);
                                         IOLog("AirportItlwm: UC clamped(copy) sel=%u type=%u rc=0x%x\n",
                                               selector, reqType, rc);
@@ -1457,7 +1448,7 @@ static IOReturn hookedUCExternalMethod(IOUserClient *self,
                 if (rc == kIOReturnSuccess)
                     zeroScanResultTail(arguments);
 #ifdef DEBUG
-                if (sUCLogCount < 48) {
+                if (sUCLogCount < 64) {
                     OSIncrementAtomic(&sUCLogCount);
                     IOLog("AirportItlwm: UC clamped sel=%u type=%u reqLen=0x%x outSz=%u->%u rc=0x%x\n",
                           selector, reqType, reqLen, arguments->structureOutputSize,
@@ -1467,6 +1458,20 @@ static IOReturn hookedUCExternalMethod(IOUserClient *self,
                 return rc;
             }
             inDesc->complete();
+#ifdef DEBUG
+            IOReturn rc = sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
+            if (haveHeader && sUCLogCount < 256 &&
+                (magic != 0xc02869c9 ||
+                 (rc != kIOReturnSuccess && reqType != APPLE80211_IOC_SCAN_RESULT) ||
+                 reqType == APPLE80211_IOC_ASSOCIATE ||
+                 reqType == APPLE80211_IOC_CIPHER_KEY ||
+                 reqType == APPLE80211_IOC_AUTH_TYPE)) {
+                OSIncrementAtomic(&sUCLogCount);
+                IOLog("AirportItlwm: UC sel=%u magic=0x%x type=%u len=0x%x outSz=%u rc=0x%x\n",
+                      selector, magic, reqType, reqLen, arguments->structureOutputSize, rc);
+            }
+            return rc;
+#endif
         }
     }
 
