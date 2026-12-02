@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.108] — 2026-12-02
+
+### Changed
+- Added an `AirportItlwm on macOS 27` section to `README.md` summarizing the `AirportItlwm-Golden Gate` target/CI integration (`2.7.105`), `DEBUG` bring-up/ABI diagnostics (`2.7.106`), normal Wi-Fi control-path `DEBUG` logging (`2.7.107`), and local build instructions. Updated the Releases note to include Golden Gate.
+
 ## [2.7.107] — 2026-12-02
 
 ### Added

@@ -3,6 +3,49 @@
 
 **An Intel Wi-Fi Adapter Kernel Extension for macOS, based on the OpenBSD Project.**
 
+## AirportItlwm on macOS 27
+
+Experimental build support for macOS 27 (Golden Gate, `x86_64`) is in progress via the
+`AirportItlwm-Golden Gate` target. **It has not been tested on macOS 27 hardware yet.**
+
+Recent macOS 27 bring-up work:
+
+- **Golden Gate target and CI builds (2.7.105):**
+  - Added the `AirportItlwm-Golden Gate` Xcode target and scheme (also included in
+    `AirportItlwm (all)`), built against the WCL/Skywalk path with
+    `__IO80211_TARGET=__MAC_27_0` (`__MAC_27_0=270000` in `itlwm/PrivateSPI.pch`).
+  - Added `Golden Gate` to the GitHub Actions CI matrix alongside `Sequoia` and `Tahoe`
+    (publishing `AirportItlwm-Golden-Gate-v<version>-{RELEASE,DEBUG}-alpha-<sha>.zip`
+    prerelease artifacts).
+- **Bring-up and ABI failure diagnostics (2.7.106, `DEBUG` builds):**
+  - Added `#ifdef DEBUG` `IOLog` diagnostics (`AirportItlwm:` prefix, zero footprint in
+    `Release` builds) to surface bring-up and macOS 27 ABI failures in `dmesg` / `log show`.
+  - Covers `AirportItlwmV2.cpp` (`initCCLogs` failures, `start` entry/version/failure/completion,
+    `enableAdapter`, and unsupported `apple80211_ioctl` / `apple80211SkywalkRequest` call IDs,
+    capped at 256 logs per path and skipped in interrupt context) and `WCL/WCL.cpp` (`initWCL`,
+    `wclCommand`, and scan/join/key/RSN rejection paths).
+- **Normal Wi-Fi control-path diagnostics (2.7.107, `DEBUG` builds):**
+  - Extended `#ifdef DEBUG` `IOLog` coverage across `AirportItlwmV2.cpp` (`enable`/`disable`,
+    `configureInterface` errors, `setLinkStatus`/`setLinkStateGated` transitions and deauth
+    reasons, `setHardwareAddress` validation/restarts, `disableAdapter`,
+    `setPowerStateOff`/`setPowerStateOn`), `WCL/WCL.cpp` (scan, join/timeout, leave, link-up,
+    and `DRIVER_RESET_BEGIN`/`DRIVER_READY`/`DRIVER_STOPPED`/`STA_ASSOC_DONE`/`STA_DEAUTH`
+    events), and `AirportItlwmSkywalkInterface.cpp` (`setCIPHER_KEY` without logging key bytes,
+    `setASSOCIATE`, `setDISASSOCIATE`, `setSCAN_REQ`).
+
+To build `AirportItlwm-Golden Gate` locally with the same `MacKernelSDK` checkout
+(`3f750085caa17ec3a7880f11c11bf4f48cd6a164`):
+
+```sh
+xcodebuild -project itlwm.xcodeproj -scheme "AirportItlwm-Golden Gate" \
+  -configuration Debug ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO \
+  SYMROOT="$PWD/build" build
+```
+
+This writes the unsigned kext to `build/Debug/Golden Gate/AirportItlwm.kext` (or
+`build/Release/Golden Gate/AirportItlwm.kext` for `-configuration Release`). Use **Debug**
+builds when capturing `dmesg` / `log show` output for macOS 27 bring-up.
+
 ## AirportItlwm on macOS 26
 
 
@@ -207,8 +250,8 @@ Bluetooth kexts used (load order: Lilu first):
 - NVRAM `bluetoothExternalDongleFailed` and `bluetoothInternalControllerInfo` must be set
   through OpenCore (see the BlueToolFixup README).
 
-Download Sequoia or Tahoe **Release** and **Debug** builds from [this fork's Releases](https://github.com/minhnhan-tran/AirportItlwm/releases).
-CI builds both systems and updates the alpha release after all builds pass on `main`.
+Download Sequoia, Tahoe, or Golden Gate **Release** and **Debug** builds from [this fork's Releases](https://github.com/minhnhan-tran/AirportItlwm/releases).
+CI builds all three targets and updates the alpha release after all builds pass on `main`.
 
 To build locally, install Xcode and Python 3, and check out MacKernelSDK commit
 `3f750085caa17ec3a7880f11c11bf4f48cd6a164` in `MacKernelSDK/`:
