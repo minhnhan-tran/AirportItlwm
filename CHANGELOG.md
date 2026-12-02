@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.109] — 2026-12-02
+
+### Fixed
+- Fixed macOS 27.2.1 (`Golden Gate`) Wi-Fi scan result delivery (`APPLE80211_IOC_SCAN_RESULT` / `APPLE80211_IOC_CURRENT_NETWORK`) failing with `EINVAL` (`err[22]`) and leaving CoreWLAN / `wdutil` with 0 networks: `IO80211.framework` sends `0x8e8` (2280) bytes in `structureOutputSize`, which `IO80211APIUserClient::_runDriverCommandHelper` copies into `req_len`, while `IO80211Family` (`1200.13.1`) still requires `0x8e0` (2272) bytes. `AirportItlwmSkywalkInterface::newUserClient` now hooks `IO80211APIUserClient::externalMethod` on macOS 27+ to clamp `0x8e8` -> `0x8e0` on dispatch and zero the 8 trailing output bytes on success.
+
 ## [2.7.108] — 2026-12-02
 
 ### Changed

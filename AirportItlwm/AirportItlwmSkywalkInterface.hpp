@@ -14,6 +14,9 @@
 #endif
 
 #include <Airport/Apple80211.h>
+#if __IO80211_TARGET >= __MAC_27_0
+#include <IOKit/IOUserClient.h>
+#endif
 
 #ifdef AIRPORT_WCL
 #define AIRPORT_SKYWALK_OVERRIDE
@@ -507,6 +510,11 @@ private:
     bool portAuthorized;
     uint8_t wclPermanentMAC[6] = {};
     bool wclStopping;
+#endif
+
+public:
+#if __IO80211_TARGET >= __MAC_27_0
+    virtual IOReturn newUserClient(task_t owningTask, void *securityID, UInt32 type, OSDictionary *properties, IOUserClient **handler) override;
 #endif
 
 private:

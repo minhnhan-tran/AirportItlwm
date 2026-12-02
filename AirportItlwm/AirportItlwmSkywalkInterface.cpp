@@ -1309,6 +1309,227 @@ IOReturn AirportItlwmSkywalkInterface::setMacAddress(mloAddrArray &addresses)
 
 #endif
 
+#if __IO80211_TARGET >= __MAC_27_0
+#include <libkern/OSAtomic.h>
+#include <libkern/version.h>
+#include <IOKit/IOBufferMemoryDescriptor.h>
+#include <IOKit/IOUserClient.h>
+
+// macOS 27.2.1 IO80211.framework passes req_len = 0x8e8 (2280 bytes) for
+// APPLE80211_IOC_SCAN_RESULT (11), whereas IO80211Family (1200.13.1) still
+// validates req_len == 0x8e0 (2272 bytes) in getSCAN_RESULT before dispatching
+// to WCL and otherwise rejects the call with EINVAL (22). Clamp 0x8e8 -> 0x8e0
+// at the IO80211APIUserClient::externalMethod boundary and zero the 8 trailing
+// output bytes on success.
+namespace {
+constexpr uint32_t kIOUC_SelRunDriver       = 0;
+constexpr uint32_t kIOUC_SelRunLargeBuffer  = 6;
+constexpr IOByteCount kIOUC_SmallBufSize    = 0x3c30;
+constexpr IOByteCount kIOUC_SmallTypeOff    = 0x3c18;
+constexpr IOByteCount kIOUC_SmallLenOff     = 0x3c20;
+constexpr IOByteCount kIOUC_LargeBufSize    = 0x3c030;
+constexpr IOByteCount kIOUC_LargeTypeOff    = 0x3c018;
+constexpr IOByteCount kIOUC_LargeLenOff     = 0x3c020;
+constexpr uint32_t kScanResultOldSize       = 0x8e0;
+constexpr uint32_t kScanResultNewSize       = 0x8e8;
+constexpr size_t   kPatchedUCVtableSlots    = 320;
+
+using UCExternalMethodFn = IOReturn (*)(IOUserClient *, uint32_t, IOExternalMethodArguments *,
+                                        IOExternalMethodDispatch *, OSObject *, void *);
+
+static void *sPatchedUCVtable[kPatchedUCVtableSlots];
+static void **sOrigUCVtable = nullptr;
+static UCExternalMethodFn sOrigUCExternalMethod = nullptr;
+static volatile SInt32 sUCVtableState = 0; // 0=uninit, 1=initializing, 2=ready
+#ifdef DEBUG
+static volatile SInt32 sUCLogCount = 0;
+#endif
+
+static bool isApple80211ReqMagic(uint32_t magic)
+{
+    return magic == 0xc02869c9 || magic == 0x802869c8 || magic == 0x802069c8 ||
+           magic == 0xc02869c8 || magic == 0xc02069c8;
+}
+
+static void zeroScanResultTail(IOExternalMethodArguments *arguments)
+{
+    static const uint8_t zeros[kScanResultNewSize - kScanResultOldSize] = {};
+    IOMemoryDescriptor *outDesc = arguments->structureOutputDescriptor;
+    if (outDesc != nullptr && outDesc->getLength() >= kScanResultNewSize) {
+        if (outDesc->prepare() == kIOReturnSuccess) {
+            outDesc->writeBytes(kScanResultOldSize, zeros, sizeof(zeros));
+            outDesc->complete();
+        }
+    } else if (arguments->structureOutput != nullptr &&
+               arguments->structureOutputSize >= kScanResultNewSize) {
+        memset((uint8_t *)arguments->structureOutput + kScanResultOldSize, 0, sizeof(zeros));
+    }
+}
+
+static IOReturn hookedUCExternalMethod(IOUserClient *self,
+                                       uint32_t selector,
+                                       IOExternalMethodArguments *arguments,
+                                       IOExternalMethodDispatch *dispatch,
+                                       OSObject *target,
+                                       void *reference)
+{
+    if (!sOrigUCExternalMethod)
+        return kIOReturnError;
+
+    if ((selector == kIOUC_SelRunDriver || selector == kIOUC_SelRunLargeBuffer) &&
+        arguments != nullptr && arguments->structureInputDescriptor != nullptr) {
+        const IOByteCount minSize = (selector == kIOUC_SelRunLargeBuffer) ? kIOUC_LargeBufSize : kIOUC_SmallBufSize;
+        const IOByteCount typeOff = (selector == kIOUC_SelRunLargeBuffer) ? kIOUC_LargeTypeOff : kIOUC_SmallTypeOff;
+        const IOByteCount lenOff  = (selector == kIOUC_SelRunLargeBuffer) ? kIOUC_LargeLenOff  : kIOUC_SmallLenOff;
+
+        IOMemoryDescriptor *inDesc = arguments->structureInputDescriptor;
+        if (inDesc->getLength() >= minSize && inDesc->prepare() == kIOReturnSuccess) {
+            uint32_t magic = 0, reqType = 0, reqLen = 0;
+            bool needClamp = false;
+            if (inDesc->readBytes(0, &magic, sizeof(magic)) == sizeof(magic) &&
+                inDesc->readBytes(typeOff, &reqType, sizeof(reqType)) == sizeof(reqType) &&
+                inDesc->readBytes(lenOff, &reqLen, sizeof(reqLen)) == sizeof(reqLen)) {
+#ifdef DEBUG
+                if ((reqType == APPLE80211_IOC_SCAN_RESULT || reqType == APPLE80211_IOC_CURRENT_NETWORK || sUCLogCount < 8) &&
+                    sUCLogCount < 32) {
+                    OSIncrementAtomic(&sUCLogCount);
+                    IOLog("AirportItlwm: UC sel=%u magic=0x%x type=%u len=0x%x inLen=%llu outSz=%u outDesc=%llu\n",
+                          selector, magic, reqType, reqLen,
+                          (unsigned long long)inDesc->getLength(),
+                          arguments->structureOutputSize,
+                          arguments->structureOutputDescriptor ? (unsigned long long)arguments->structureOutputDescriptor->getLength() : 0ULL);
+                }
+#endif
+                if (isApple80211ReqMagic(magic) &&
+                    (reqType == APPLE80211_IOC_SCAN_RESULT || reqType == APPLE80211_IOC_CURRENT_NETWORK) &&
+                    (reqLen == kScanResultNewSize ||
+                     (magic == 0xc02869c9 && arguments->structureOutputSize == kScanResultNewSize))) {
+                    needClamp = true;
+                }
+            }
+
+            if (needClamp) {
+                uint32_t patchedLen = kScanResultOldSize;
+                IOExternalMethodArguments argsCopy = *arguments;
+                if (arguments->structureOutput != nullptr &&
+                    arguments->structureOutputSize == kScanResultNewSize) {
+                    argsCopy.structureOutputSize = kScanResultOldSize;
+                }
+
+                bool wroteDesc = false;
+                if (reqLen == kScanResultNewSize) {
+                    wroteDesc = (inDesc->writeBytes(lenOff, &patchedLen, sizeof(patchedLen)) == sizeof(patchedLen));
+                    if (!wroteDesc) {
+                        IOByteCount copyLen = inDesc->getLength();
+                        if (copyLen == minSize) {
+                            IOBufferMemoryDescriptor *tmpDesc = IOBufferMemoryDescriptor::withCapacity(copyLen, kIODirectionOut);
+                            if (tmpDesc) {
+                                void *tmpBytes = tmpDesc->getBytesNoCopy();
+                                if (tmpBytes && inDesc->readBytes(0, tmpBytes, copyLen) == copyLen) {
+                                    memcpy((uint8_t *)tmpBytes + lenOff, &patchedLen, sizeof(patchedLen));
+                                    argsCopy.structureInputDescriptor = tmpDesc;
+                                    inDesc->complete();
+                                    IOReturn rc = sOrigUCExternalMethod(self, selector, &argsCopy, dispatch, target, reference);
+                                    if (rc == kIOReturnSuccess)
+                                        zeroScanResultTail(arguments);
+                                    tmpDesc->release();
+#ifdef DEBUG
+                                    if (sUCLogCount < 48) {
+                                        OSIncrementAtomic(&sUCLogCount);
+                                        IOLog("AirportItlwm: UC clamped(copy) sel=%u type=%u rc=0x%x\n",
+                                              selector, reqType, rc);
+                                    }
+#endif
+                                    return rc;
+                                }
+                                tmpDesc->release();
+                            }
+                        }
+                        inDesc->complete();
+                        return sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
+                    }
+                }
+
+                IOReturn rc = sOrigUCExternalMethod(self, selector, &argsCopy, dispatch, target, reference);
+                if (wroteDesc)
+                    inDesc->writeBytes(lenOff, &reqLen, sizeof(reqLen));
+                inDesc->complete();
+                if (rc == kIOReturnSuccess)
+                    zeroScanResultTail(arguments);
+#ifdef DEBUG
+                if (sUCLogCount < 48) {
+                    OSIncrementAtomic(&sUCLogCount);
+                    IOLog("AirportItlwm: UC clamped sel=%u type=%u reqLen=0x%x outSz=%u->%u rc=0x%x\n",
+                          selector, reqType, reqLen, arguments->structureOutputSize,
+                          argsCopy.structureOutputSize, rc);
+                }
+#endif
+                return rc;
+            }
+            inDesc->complete();
+        }
+    }
+
+    return sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
+}
+} // namespace
+
+IOReturn AirportItlwmSkywalkInterface::newUserClient(task_t owningTask,
+                                                     void *securityID,
+                                                     UInt32 type,
+                                                     OSDictionary *properties,
+                                                     IOUserClient **handler)
+{
+    IOReturn ret = super::newUserClient(owningTask, securityID, type, properties, handler);
+    if (ret != kIOReturnSuccess || !handler || !*handler)
+        return ret;
+    if (version_major < 27)
+        return ret;
+
+    IOUserClient *uc = *handler;
+    if (uc->metaCast("IO80211APIUserClient") == nullptr)
+        return ret;
+
+    IOReturn (IOUserClient::*pmf)(uint32_t, IOExternalMethodArguments *,
+                                   IOExternalMethodDispatch *, OSObject *, void *) =
+        &IOUserClient::externalMethod;
+    uintptr_t rawPmf[2];
+    memcpy(rawPmf, &pmf, sizeof(rawPmf));
+    if ((rawPmf[0] & 1) == 0)
+        return ret;
+    const size_t extSlot = (rawPmf[0] - 1) / sizeof(void *);
+    if (extSlot >= kPatchedUCVtableSlots)
+        return ret;
+
+    void **ucVtable = *(void ***)uc;
+    if (OSCompareAndSwap(0, 1, &sUCVtableState)) {
+        // IO80211APIUserClient's vtable is 303 slots in IO80211Family (1200.13.1);
+        // keep copy bounded to the table entries up to clientMemoryForType + margin.
+        const size_t copySlots = (extSlot + 40 < kPatchedUCVtableSlots) ? (extSlot + 40) : kPatchedUCVtableSlots;
+        memcpy(sPatchedUCVtable, ucVtable, copySlots * sizeof(void *));
+        sOrigUCExternalMethod = (UCExternalMethodFn)ucVtable[extSlot];
+        sPatchedUCVtable[extSlot] = (void *)&hookedUCExternalMethod;
+        sOrigUCVtable = ucVtable;
+        __sync_synchronize();
+        OSCompareAndSwap(1, 2, &sUCVtableState);
+        setProperty("ItlwmUCHooked", true);
+        setProperty("ItlwmUCExtSlot", (uint32_t)extSlot, 32);
+#ifdef DEBUG
+        IOLog("AirportItlwm: hooked IO80211APIUserClient::externalMethod slot=%zu orig=%p\n",
+              extSlot, (void *)sOrigUCExternalMethod);
+#endif
+    } else {
+        while (sUCVtableState == 1)
+            IOSleep(1);
+    }
+
+    if (sUCVtableState == 2 && ucVtable == sOrigUCVtable)
+        *(void ***)uc = sPatchedUCVtable;
+
+    return ret;
+}
+#endif
+
 #ifndef AIRPORT_WCL
 IOReturn AirportItlwmSkywalkInterface::getHW_ADDR(apple80211_hw_mac_address *)
 {
