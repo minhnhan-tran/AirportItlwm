@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.114] — 2026-12-02
+
+### Fixed
+- Detect `0x290`-byte `APPLE80211_IOC_ASSOCIATE` requests via the IOUC header length at offset `+4` (where `IO80211.framework` places SET payload lengths before `_runDriverCommandHelper` copies them into `req_len`), so the `0x290 -> 0x38c` translation triggers on macOS 27.2.1.
+
 ## [2.7.113] — 2026-12-02
 
 ### Fixed

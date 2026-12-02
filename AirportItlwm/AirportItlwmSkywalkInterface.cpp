@@ -1385,7 +1385,9 @@ static IOReturn handleAssocTranslate(IOUserClient *self,
                                      void *reference,
                                      IOMemoryDescriptor *inDesc,
                                      IOByteCount minSize,
-                                     IOByteCount lenOff)
+                                     IOByteCount lenOff,
+                                     uint32_t hdrLen,
+                                     uint32_t reqLen)
 {
     // orig holds the caller's full 0x38c-byte window so it can be restored byte-for-byte.
     const size_t bufSize = (size_t)kAssocDataNewSize * 2;
@@ -1406,25 +1408,36 @@ static IOReturn handleAssocTranslate(IOUserClient *self,
     buildAssocData27(orig, translated);
     uint32_t oldLen = kAssocDataOldSize;
     uint32_t newLen = kAssocDataNewSize;
+    const bool patchHdr = (hdrLen == kAssocDataOldSize);
+    const bool patchReq = (reqLen == kAssocDataOldSize);
 
-    if (inDesc->writeBytes(kIOUC_InlineDataOff, translated, kAssocDataNewSize) == kAssocDataNewSize &&
-        inDesc->writeBytes(lenOff, &newLen, sizeof(newLen)) == sizeof(newLen)) {
+    bool wroteData = (inDesc->writeBytes(kIOUC_InlineDataOff, translated, kAssocDataNewSize) == kAssocDataNewSize);
+    bool wroteHdr  = !patchHdr || (inDesc->writeBytes(4, &newLen, sizeof(newLen)) == sizeof(newLen));
+    bool wroteReq  = !patchReq || (inDesc->writeBytes(lenOff, &newLen, sizeof(newLen)) == sizeof(newLen));
+    if (wroteData && wroteHdr && wroteReq) {
         IOReturn rc = sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
         inDesc->writeBytes(kIOUC_InlineDataOff, orig, kAssocDataNewSize);
-        inDesc->writeBytes(lenOff, &oldLen, sizeof(oldLen));
+        if (patchHdr)
+            inDesc->writeBytes(4, &oldLen, sizeof(oldLen));
+        if (patchReq)
+            inDesc->writeBytes(lenOff, &oldLen, sizeof(oldLen));
         inDesc->complete();
         IOFree(buf, bufSize);
 #ifdef DEBUG
         if (sUCLogCount < 256) {
             OSIncrementAtomic(&sUCLogCount);
-            IOLog("AirportItlwm: UC assoc(direct) sel=%u 0x290->0x38c rc=0x%x\n", selector, rc);
+            IOLog("AirportItlwm: UC assoc(direct) sel=%u hdr=0x%x req=0x%x 0x290->0x38c rc=0x%x\n",
+                  selector, hdrLen, reqLen, rc);
         }
 #endif
         return rc;
     }
 
-    // Restore partial in-place write before copy fallback.
-    inDesc->writeBytes(kIOUC_InlineDataOff, orig, kAssocDataNewSize);
+    // Restore partial in-place writes before copy fallback.
+    if (wroteData)
+        inDesc->writeBytes(kIOUC_InlineDataOff, orig, kAssocDataNewSize);
+    if (patchHdr && wroteHdr)
+        inDesc->writeBytes(4, &oldLen, sizeof(oldLen));
 
     IOByteCount copyLen = inDesc->getLength();
     if (copyLen >= minSize) {
@@ -1433,7 +1446,10 @@ static IOReturn handleAssocTranslate(IOUserClient *self,
             void *tmpBytes = tmpDesc->getBytesNoCopy();
             if (tmpBytes && inDesc->readBytes(0, tmpBytes, copyLen) == copyLen) {
                 memcpy(static_cast<uint8_t *>(tmpBytes) + kIOUC_InlineDataOff, translated, kAssocDataNewSize);
-                memcpy(static_cast<uint8_t *>(tmpBytes) + lenOff, &newLen, sizeof(newLen));
+                if (patchHdr)
+                    memcpy(static_cast<uint8_t *>(tmpBytes) + 4, &newLen, sizeof(newLen));
+                if (patchReq)
+                    memcpy(static_cast<uint8_t *>(tmpBytes) + lenOff, &newLen, sizeof(newLen));
                 IOExternalMethodArguments argsCopy = *arguments;
                 argsCopy.structureInputDescriptor = tmpDesc;
                 inDesc->complete();
@@ -1443,7 +1459,8 @@ static IOReturn handleAssocTranslate(IOUserClient *self,
 #ifdef DEBUG
                 if (sUCLogCount < 256) {
                     OSIncrementAtomic(&sUCLogCount);
-                    IOLog("AirportItlwm: UC assoc(copy) sel=%u 0x290->0x38c rc=0x%x\n", selector, rc);
+                    IOLog("AirportItlwm: UC assoc(copy) sel=%u hdr=0x%x req=0x%x 0x290->0x38c rc=0x%x\n",
+                          selector, hdrLen, reqLen, rc);
                 }
 #endif
                 return rc;
@@ -1475,11 +1492,12 @@ static IOReturn hookedUCExternalMethod(IOUserClient *self,
 
         IOMemoryDescriptor *inDesc = arguments->structureInputDescriptor;
         if (inDesc->getLength() >= minSize && inDesc->prepare() == kIOReturnSuccess) {
-            uint32_t magic = 0, reqType = 0, reqLen = 0;
+            uint32_t magic = 0, hdrLen = 0, reqType = 0, reqLen = 0;
             bool needClamp = false;
             bool needAssoc = false;
             bool haveHeader =
                 (inDesc->readBytes(0, &magic, sizeof(magic)) == sizeof(magic) &&
+                 inDesc->readBytes(4, &hdrLen, sizeof(hdrLen)) == sizeof(hdrLen) &&
                  inDesc->readBytes(typeOff, &reqType, sizeof(reqType)) == sizeof(reqType) &&
                  inDesc->readBytes(lenOff, &reqLen, sizeof(reqLen)) == sizeof(reqLen));
             if (haveHeader && isApple80211ReqMagic(magic)) {
@@ -1488,7 +1506,7 @@ static IOReturn hookedUCExternalMethod(IOUserClient *self,
                      (magic == 0xc02869c9 && arguments->structureOutputSize == kScanResultNewSize))) {
                     needClamp = true;
                 } else if (reqType == APPLE80211_IOC_ASSOCIATE &&
-                           reqLen == kAssocDataOldSize &&
+                           (reqLen == kAssocDataOldSize || hdrLen == kAssocDataOldSize) &&
                            inDesc->getLength() >= kIOUC_InlineDataOff + kAssocDataNewSize) {
                     needAssoc = true;
                 }
@@ -1496,7 +1514,7 @@ static IOReturn hookedUCExternalMethod(IOUserClient *self,
 
             if (needAssoc) {
                 return handleAssocTranslate(self, selector, arguments, dispatch, target, reference,
-                                            inDesc, minSize, lenOff);
+                                            inDesc, minSize, lenOff, hdrLen, reqLen);
             }
 
             if (needClamp) {
