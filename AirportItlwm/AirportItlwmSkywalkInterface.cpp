@@ -1332,6 +1332,9 @@ constexpr IOByteCount kIOUC_LargeTypeOff    = 0x3c018;
 constexpr IOByteCount kIOUC_LargeLenOff     = 0x3c020;
 constexpr uint32_t kScanResultOldSize       = 0x8e0;
 constexpr uint32_t kScanResultNewSize       = 0x8e8;
+constexpr uint32_t kAssocDataOldSize        = 0x290;
+constexpr uint32_t kAssocDataNewSize        = 0x38c;
+constexpr IOByteCount kIOUC_InlineDataOff   = 8;
 constexpr size_t   kPatchedUCVtableSlots    = 320;
 
 using UCExternalMethodFn = IOReturn (*)(IOUserClient *, uint32_t, IOExternalMethodArguments *,
@@ -1366,6 +1369,94 @@ static void zeroScanResultTail(IOExternalMethodArguments *arguments)
     }
 }
 
+static void buildAssocData27(const uint8_t *orig, uint8_t *translated)
+{
+    memset(translated, 0, kAssocDataNewSize);
+    memcpy(translated + 0x000, orig + 0x000, 0x1fc);
+    memcpy(translated + 0x200, orig + 0x1fc, 6);
+    memcpy(translated + 0x244, orig + 0x240, 0x3c);
+}
+
+static IOReturn handleAssocTranslate(IOUserClient *self,
+                                     uint32_t selector,
+                                     IOExternalMethodArguments *arguments,
+                                     IOExternalMethodDispatch *dispatch,
+                                     OSObject *target,
+                                     void *reference,
+                                     IOMemoryDescriptor *inDesc,
+                                     IOByteCount minSize,
+                                     IOByteCount lenOff)
+{
+    uint8_t *buf = static_cast<uint8_t *>(IOMalloc(kAssocDataOldSize + kAssocDataNewSize));
+    if (!buf) {
+        inDesc->complete();
+        return sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
+    }
+    uint8_t *orig = buf;
+    uint8_t *translated = buf + kAssocDataOldSize;
+
+    if (inDesc->readBytes(kIOUC_InlineDataOff, orig, kAssocDataOldSize) != kAssocDataOldSize) {
+        IOFree(buf, kAssocDataOldSize + kAssocDataNewSize);
+        inDesc->complete();
+        return sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
+    }
+
+    buildAssocData27(orig, translated);
+    uint32_t oldLen = kAssocDataOldSize;
+    uint32_t newLen = kAssocDataNewSize;
+
+    if (inDesc->writeBytes(kIOUC_InlineDataOff, translated, kAssocDataNewSize) == kAssocDataNewSize &&
+        inDesc->writeBytes(lenOff, &newLen, sizeof(newLen)) == sizeof(newLen)) {
+        IOReturn rc = sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
+        memset(translated, 0, kAssocDataNewSize);
+        memcpy(translated, orig, kAssocDataOldSize);
+        inDesc->writeBytes(kIOUC_InlineDataOff, translated, kAssocDataNewSize);
+        inDesc->writeBytes(lenOff, &oldLen, sizeof(oldLen));
+        inDesc->complete();
+        IOFree(buf, kAssocDataOldSize + kAssocDataNewSize);
+#ifdef DEBUG
+        if (sUCLogCount < 256) {
+            OSIncrementAtomic(&sUCLogCount);
+            IOLog("AirportItlwm: UC assoc(direct) sel=%u 0x290->0x38c rc=0x%x\n", selector, rc);
+        }
+#endif
+        return rc;
+    }
+
+    // Restore partial in-place write before copy fallback.
+    inDesc->writeBytes(kIOUC_InlineDataOff, orig, kAssocDataOldSize);
+
+    IOByteCount copyLen = inDesc->getLength();
+    if (copyLen >= minSize) {
+        IOBufferMemoryDescriptor *tmpDesc = IOBufferMemoryDescriptor::withCapacity(copyLen, kIODirectionOut);
+        if (tmpDesc) {
+            void *tmpBytes = tmpDesc->getBytesNoCopy();
+            if (tmpBytes && inDesc->readBytes(0, tmpBytes, copyLen) == copyLen) {
+                memcpy(static_cast<uint8_t *>(tmpBytes) + kIOUC_InlineDataOff, translated, kAssocDataNewSize);
+                memcpy(static_cast<uint8_t *>(tmpBytes) + lenOff, &newLen, sizeof(newLen));
+                IOExternalMethodArguments argsCopy = *arguments;
+                argsCopy.structureInputDescriptor = tmpDesc;
+                inDesc->complete();
+                IOFree(buf, kAssocDataOldSize + kAssocDataNewSize);
+                IOReturn rc = sOrigUCExternalMethod(self, selector, &argsCopy, dispatch, target, reference);
+                tmpDesc->release();
+#ifdef DEBUG
+                if (sUCLogCount < 256) {
+                    OSIncrementAtomic(&sUCLogCount);
+                    IOLog("AirportItlwm: UC assoc(copy) sel=%u 0x290->0x38c rc=0x%x\n", selector, rc);
+                }
+#endif
+                return rc;
+            }
+            tmpDesc->release();
+        }
+    }
+
+    IOFree(buf, kAssocDataOldSize + kAssocDataNewSize);
+    inDesc->complete();
+    return sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
+}
+
 static IOReturn hookedUCExternalMethod(IOUserClient *self,
                                        uint32_t selector,
                                        IOExternalMethodArguments *arguments,
@@ -1386,17 +1477,26 @@ static IOReturn hookedUCExternalMethod(IOUserClient *self,
         if (inDesc->getLength() >= minSize && inDesc->prepare() == kIOReturnSuccess) {
             uint32_t magic = 0, reqType = 0, reqLen = 0;
             bool needClamp = false;
+            bool needAssoc = false;
             bool haveHeader =
                 (inDesc->readBytes(0, &magic, sizeof(magic)) == sizeof(magic) &&
                  inDesc->readBytes(typeOff, &reqType, sizeof(reqType)) == sizeof(reqType) &&
                  inDesc->readBytes(lenOff, &reqLen, sizeof(reqLen)) == sizeof(reqLen));
-            if (haveHeader) {
-                if (isApple80211ReqMagic(magic) &&
-                    (reqType == APPLE80211_IOC_SCAN_RESULT || reqType == APPLE80211_IOC_CURRENT_NETWORK) &&
+            if (haveHeader && isApple80211ReqMagic(magic)) {
+                if ((reqType == APPLE80211_IOC_SCAN_RESULT || reqType == APPLE80211_IOC_CURRENT_NETWORK) &&
                     (reqLen == kScanResultNewSize ||
                      (magic == 0xc02869c9 && arguments->structureOutputSize == kScanResultNewSize))) {
                     needClamp = true;
+                } else if (reqType == APPLE80211_IOC_ASSOCIATE &&
+                           reqLen == kAssocDataOldSize &&
+                           inDesc->getLength() >= kIOUC_InlineDataOff + kAssocDataNewSize) {
+                    needAssoc = true;
                 }
+            }
+
+            if (needAssoc) {
+                return handleAssocTranslate(self, selector, arguments, dispatch, target, reference,
+                                            inDesc, minSize, lenOff);
             }
 
             if (needClamp) {
@@ -1461,11 +1561,19 @@ static IOReturn hookedUCExternalMethod(IOUserClient *self,
 #ifdef DEBUG
             IOReturn rc = sOrigUCExternalMethod(self, selector, arguments, dispatch, target, reference);
             if (haveHeader && sUCLogCount < 256 &&
-                (magic != 0xc02869c9 ||
-                 (rc != kIOReturnSuccess && reqType != APPLE80211_IOC_SCAN_RESULT) ||
-                 reqType == APPLE80211_IOC_ASSOCIATE ||
+                (reqType == APPLE80211_IOC_ASSOCIATE ||
+                 reqType == APPLE80211_IOC_ASSOCIATE_RESULT ||
                  reqType == APPLE80211_IOC_CIPHER_KEY ||
-                 reqType == APPLE80211_IOC_AUTH_TYPE)) {
+                 reqType == APPLE80211_IOC_AUTH_TYPE ||
+                 reqType == APPLE80211_IOC_PRIVATE_MAC ||
+                 (rc != kIOReturnSuccess &&
+                  reqType != APPLE80211_IOC_SCAN_RESULT &&
+                  reqType != APPLE80211_IOC_SSID &&
+                  reqType != APPLE80211_IOC_BSSID &&
+                  reqType != APPLE80211_IOC_CHANNEL &&
+                  reqType != APPLE80211_IOC_AP_IE_LIST &&
+                  reqType != APPLE80211_IOC_WOW_ENABLED &&
+                  reqType != APPLE80211_IOC_VIRTUAL_IF_ROLE))) {
                 OSIncrementAtomic(&sUCLogCount);
                 IOLog("AirportItlwm: UC sel=%u magic=0x%x type=%u len=0x%x outSz=%u rc=0x%x\n",
                       selector, magic, reqType, reqLen, arguments->structureOutputSize, rc);

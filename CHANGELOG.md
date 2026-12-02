@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.112] — 2026-12-02
+
+### Fixed
+- macOS 27.2.1: `APPLE80211_IOC_ASSOCIATE` from `IO80211.framework` carries a 0x290-byte `apple80211_assoc_data`, while `IO80211Family` (`WCLJoinRequest`) expects 0x38c bytes with the fields from 0x1fc onward shifted by 4 and `colocatedNetworkScopeId` at 0x244, so `checkValidationForApple80211AssociationData` rejected the join (`0xe00002bc`). The `IO80211APIUserClient::externalMethod` hook now translates the struct before dispatch and restores the caller's buffer afterwards. Untested on hardware: the `reqLen == 0x290` match is unverified, so check the DEBUG `UC assoc` / `UC sel=` lines in `dmesg`.
+
 ## [2.7.111] — 2026-12-02
 
 ### Changed
