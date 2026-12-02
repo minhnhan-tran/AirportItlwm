@@ -53,11 +53,13 @@ jobs:
           short_sha=$(git rev-parse --short HEAD)
           configuration=$(printf '%s' "$CONFIGURATION" | tr '[:lower:]' '[:upper:]')
           suffix="v$version-$configuration-alpha-$short_sha"
-          ditto -c -k --keepParent "$products/$PLATFORM/AirportItlwm.kext" "artifacts/AirportItlwm-$PLATFORM-$suffix.zip"
+          # GitHub rewrites spaces in release asset names, which would defeat the stale-asset cleanup below.
+          asset_platform="${PLATFORM// /-}"
+          ditto -c -k --keepParent "$products/$PLATFORM/AirportItlwm.kext" "artifacts/AirportItlwm-$asset_platform-$suffix.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: AirportItlwm-${{ matrix.platform }}-${{ matrix.configuration }}
-          path: artifacts/AirportItlwm-${{ matrix.platform }}-*.zip
+          path: artifacts/*.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
