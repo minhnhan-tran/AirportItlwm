@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [Sequoia, Tahoe]
+        platform: [Sequoia, Tahoe, Golden Gate]
         configuration: [Debug, Release]
     steps:
       - uses: actions/checkout@v4

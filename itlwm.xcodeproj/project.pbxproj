@@ -1060,6 +1060,13 @@
 			remoteGlobalIDString = 5066D63825287F7900EE6F38;
 			remoteInfo = fw_gen;
 		};
+		F49219737EF73ED3DD7211EE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 024A07A323FCBC3C009FBA6C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5066D63825287F7900EE6F38;
+			remoteInfo = fw_gen;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
@@ -1313,6 +1320,7 @@
 		F8FA0EED2501E8C100B1822E /* zutil.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = zutil.c; sourceTree = "<group>"; };
 		3FCE22CDA614FF2D176FAC46 /* AirportItlwm.kext */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AirportItlwm.kext; sourceTree = BUILT_PRODUCTS_DIR; };
 		873185406E684353B0988B8A /* AirportItlwm.kext */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AirportItlwm.kext; sourceTree = BUILT_PRODUCTS_DIR; };
+		848D8B6668D95A272BA0254E /* AirportItlwm.kext */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AirportItlwm.kext; sourceTree = BUILT_PRODUCTS_DIR; };
 		F8E3806526D533D400568FEB /* iwlwifi-ty-a0-gf-a0.pnvm */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-ty-a0-gf-a0.pnvm"; sourceTree = "<group>"; };
 		F8E49A12249B923500BE6868 /* ItlNetworkUserClient.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ItlNetworkUserClient.cpp; sourceTree = "<group>"; };
 		F8E49A13249B923500BE6868 /* ItlNetworkUserClient.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = ItlNetworkUserClient.hpp; sourceTree = "<group>"; };
@@ -1431,6 +1439,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		22423D1903D852C3A821DAF0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F8D94CF02B9ABFE20081A3C4 /* libkmod.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		1A48D424B8D644E591B45862 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -1461,6 +1477,7 @@
 			isa = PBXGroup;
 			children = (
 				873185406E684353B0988B8A /* AirportItlwm.kext */,
+				848D8B6668D95A272BA0254E /* AirportItlwm.kext */,
 				024A07AC23FCBC3C009FBA6C /* itlwm.kext */,
 				F89B6BB925021C9C000F77FF /* AirportItlwm.kext */,
 				35CBE6BA251CB89700435CBC /* AirportItlwm.kext */,
@@ -2212,6 +2229,46 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		3D1D28E73F08248A32B0059D /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F8D94C842B9ABFE20081A3C4 /* CCDataPipe.h in Headers */,
+				F8D94C852B9ABFE20081A3C4 /* debug.h in Headers */,
+				F8D94C862B9ABFE20081A3C4 /* IOSkywalkEthernetInterface.h in Headers */,
+				F8D94C872B9ABFE20081A3C4 /* IO80211InfraProtocol.h in Headers */,
+				F8D94C882B9ABFE20081A3C4 /* IOSkywalkLogicalLink.h in Headers */,
+				F8D94C892B9ABFE20081A3C4 /* AirportItlwmEthernetInterface.hpp in Headers */,
+				F8D94C8A2B9ABFE20081A3C4 /* IOSkywalkNetworkPacket.h in Headers */,
+				F8D94C8B2B9ABFE20081A3C4 /* apple80211_ioctl.h in Headers */,
+				F8D94C8C2B9ABFE20081A3C4 /* CCLogPipe.h in Headers */,
+				F8D94C8D2B9ABFE20081A3C4 /* IO80211P2PInterface.h in Headers */,
+				F8D94C8E2B9ABFE20081A3C4 /* CCPipe.h in Headers */,
+				F8D94C8F2B9ABFE20081A3C4 /* IO80211WorkLoop.h in Headers */,
+				F8D94C902B9ABFE20081A3C4 /* apple80211_var.h in Headers */,
+				F8D94C912B9ABFE20081A3C4 /* IOSkywalkPacketBufferPool.h in Headers */,
+				F8D94C922B9ABFE20081A3C4 /* IOSkywalkLegacyEthernetInterface.h in Headers */,
+				F8D94C932B9ABFE20081A3C4 /* AirportItlwmInterface.hpp in Headers */,
+				F8D94C942B9ABFE20081A3C4 /* IO80211Interface.h in Headers */,
+				F8D94C952B9ABFE20081A3C4 /* IO80211WorkQueue.h in Headers */,
+				F8D94C962B9ABFE20081A3C4 /* (null) in Headers */,
+				F8D94C972B9ABFE20081A3C4 /* IO80211InfraInterface.h in Headers */,
+				F8D94C982B9ABFE20081A3C4 /* IO80211SkywalkInterface.h in Headers */,
+				F8D94C992B9ABFE20081A3C4 /* CCLogStream.h in Headers */,
+				F8D94C9A2B9ABFE20081A3C4 /* AirportItlwmSkywalkInterface.hpp in Headers */,
+				F8D94C9B2B9ABFE20081A3C4 /* AirportItlwm.hpp in Headers */,
+				F8D94C9C2B9ABFE20081A3C4 /* IO80211ControllerV2.h in Headers */,
+				F8D94C9D2B9ABFE20081A3C4 /* IOPCIEDeviceWrapper.hpp in Headers */,
+				F8D94C9E2B9ABFE20081A3C4 /* IO80211VirtualInterface.h in Headers */,
+				F8D94C9F2B9ABFE20081A3C4 /* IO80211Controller.h in Headers */,
+				F8D94CA02B9ABFE20081A3C4 /* (null) in Headers */,
+				F8D94CA12B9ABFE20081A3C4 /* AirportItlwmV2.hpp in Headers */,
+				F8D94CA22B9ABFE20081A3C4 /* ieee80211_ra.h in Headers */,
+				F8D94CA32B9ABFE20081A3C4 /* CCStream.h in Headers */,
+				F8D94CA42B9ABFE20081A3C4 /* apple80211_wps.h in Headers */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		3B64F62353D14E5EA028E18D /* Headers */ = {
 			isa = PBXHeadersBuildPhase;
 			buildActionMask = 2147483647;
@@ -2464,6 +2521,25 @@
 			productReference = 873185406E684353B0988B8A /* AirportItlwm.kext */;
 			productType = "com.apple.product-type.kernel-extension";
 		};
+		D5BB317CFF4925B35F919050 /* AirportItlwm-Golden Gate */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B6EC09E0FEF6B03CD1ABEA2B /* Build configuration list for PBXNativeTarget "AirportItlwm-Golden Gate" */;
+			buildPhases = (
+				3D1D28E73F08248A32B0059D /* Headers */,
+				1270378072B114166FAD5546 /* Sources */,
+				22423D1903D852C3A821DAF0 /* Frameworks */,
+				674B96EC91039BA321AE7CC5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				57F59880DFB834D5F2362F5B /* PBXTargetDependency */,
+			);
+			name = "AirportItlwm-Golden Gate";
+			productName = AirportItlwm;
+			productReference = 848D8B6668D95A272BA0254E /* AirportItlwm.kext */;
+			productType = "com.apple.product-type.kernel-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -2533,6 +2609,7 @@
 				A6465A40B44EE5DC353B726B /* AirportItlwm-Tahoe */,
 				5066D63825287F7900EE6F38 /* fw_gen */,
 				C2631DEBF2864F9B8272D88C /* AirportItlwm-Sequoia */,
+				D5BB317CFF4925B35F919050 /* AirportItlwm-Golden Gate */,
 			);
 		};
 /* End PBXProject section */
@@ -2595,6 +2672,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		F8D94CF12B9ABFE20081A3C4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		674B96EC91039BA321AE7CC5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -3356,6 +3440,89 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1270378072B114166FAD5546 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1EE81010096D5892BA04A0E1 /* AirportItlwmAWDLInterface.cpp in Sources */,
+				A7D000012026100700000001 /* ItlDma.cpp in Sources */,
+				F8D94CA62B9ABFE20081A3C4 /* rs.cpp in Sources */,
+				F8D94CA72B9ABFE20081A3C4 /* _mbuf.cpp in Sources */,
+				F8D94CA82B9ABFE20081A3C4 /* ieee80211_ra.c in Sources */,
+				F8D94CA92B9ABFE20081A3C4 /* _task.cpp in Sources */,
+				F8D94CAA2B9ABFE20081A3C4 /* FwBinary.cpp in Sources */,
+				F8D94CAB2B9ABFE20081A3C4 /* ieee80211_proto.c in Sources */,
+				F8D94CAC2B9ABFE20081A3C4 /* _string.c in Sources */,
+				F8D94CAD2B9ABFE20081A3C4 /* ieee80211_ioctl.c in Sources */,
+				F8D94CAE2B9ABFE20081A3C4 /* ieee80211.c in Sources */,
+				F8D94CAF2B9ABFE20081A3C4 /* ieee80211_rssadapt.c in Sources */,
+				F8D94CB02B9ABFE20081A3C4 /* ieee80211_input.c in Sources */,
+				F8D94CB12B9ABFE20081A3C4 /* timeout.c in Sources */,
+				F8D94CB22B9ABFE20081A3C4 /* ieee80211_mira.c in Sources */,
+				F8D94CB32B9ABFE20081A3C4 /* ieee80211_crypto_bip.c in Sources */,
+				F8D94CB42B9ABFE20081A3C4 /* ieee80211_crypto_tkip.c in Sources */,
+				F8D94CB52B9ABFE20081A3C4 /* ieee80211_crypto_ccmp.c in Sources */,
+				F8D94CB62B9ABFE20081A3C4 /* ieee80211_crypto_wep.c in Sources */,
+				F8D94CB72B9ABFE20081A3C4 /* ieee80211_pae_input.c in Sources */,
+				F8D94CB82B9ABFE20081A3C4 /* ieee80211_amrr.c in Sources */,
+				F8D94CB92B9ABFE20081A3C4 /* ieee80211_output.c in Sources */,
+				F8D94CBA2B9ABFE20081A3C4 /* ieee80211_crypto.c in Sources */,
+				F8D94CBB2B9ABFE20081A3C4 /* CTimeout.cpp in Sources */,
+				F8D94CBC2B9ABFE20081A3C4 /* ieee80211_regdomain.c in Sources */,
+				F8D94CBD2B9ABFE20081A3C4 /* ieee80211_node.c in Sources */,
+				F8D94CBE2B9ABFE20081A3C4 /* ieee80211_pae_output.c in Sources */,
+				F8D94CBF2B9ABFE20081A3C4 /* sha1-pbkdf2.c in Sources */,
+				F8D94CC02B9ABFE20081A3C4 /* aes.c in Sources */,
+				F8D94CC12B9ABFE20081A3C4 /* hmac.c in Sources */,
+				F8D94CC22B9ABFE20081A3C4 /* sha2.c in Sources */,
+				F8D94CC32B9ABFE20081A3C4 /* rijndael.c in Sources */,
+				F8D94CC42B9ABFE20081A3C4 /* ecb3_enc.c in Sources */,
+				F8D94CC52B9ABFE20081A3C4 /* set_key.c in Sources */,
+				F8D94CC62B9ABFE20081A3C4 /* cast.c in Sources */,
+				F8D94CC72B9ABFE20081A3C4 /* michael.c in Sources */,
+				F8D94CC82B9ABFE20081A3C4 /* arp.c in Sources */,
+				F8D94CC92B9ABFE20081A3C4 /* sha1.c in Sources */,
+				F8D94CCA2B9ABFE20081A3C4 /* cmac.c in Sources */,
+				F8D94CCB2B9ABFE20081A3C4 /* ecb_enc.c in Sources */,
+				F8D94CCC2B9ABFE20081A3C4 /* chachapoly.c in Sources */,
+				F8D94CCD2B9ABFE20081A3C4 /* AirportItlwmV2.cpp in Sources */,
+				F8D94CCE2B9ABFE20081A3C4 /* (null) in Sources */,
+				F8D94CCF2B9ABFE20081A3C4 /* md5.c in Sources */,
+				F8D94CD02B9ABFE20081A3C4 /* arc4.c in Sources */,
+				F8D94CD12B9ABFE20081A3C4 /* AirportItlwmEthernetInterface.cpp in Sources */,
+				F8D94CD22B9ABFE20081A3C4 /* AirportItlwmSkywalkInterface.cpp in Sources */,
+				A112F5371BD949CD8CA19D88 /* WCL.cpp in Sources */,
+				F8D94CD32B9ABFE20081A3C4 /* blf.c in Sources */,
+				F8D94CD42B9ABFE20081A3C4 /* _ifq.cpp in Sources */,
+				F8D94CD52B9ABFE20081A3C4 /* poly1305.c in Sources */,
+				F8D94CD62B9ABFE20081A3C4 /* key_wrap.c in Sources */,
+				F8D94CD72B9ABFE20081A3C4 /* gmac.c in Sources */,
+				F8D94CD82B9ABFE20081A3C4 /* rmd160.c in Sources */,
+				F8D94CD92B9ABFE20081A3C4 /* idgen.c in Sources */,
+				F8D94CDA2B9ABFE20081A3C4 /* compat.cpp in Sources */,
+				F8D94CDB2B9ABFE20081A3C4 /* zutil.c in Sources */,
+				F8D94CDC2B9ABFE20081A3C4 /* ItlHalService.cpp in Sources */,
+				F8D94CDD2B9ABFE20081A3C4 /* ItlIwx.cpp in Sources */,
+				F8D94CDE2B9ABFE20081A3C4 /* utils.cpp in Sources */,
+				F8D94CDF2B9ABFE20081A3C4 /* fw.cpp in Sources */,
+				F8D94CE02B9ABFE20081A3C4 /* io.cpp in Sources */,
+				F8D94CE12B9ABFE20081A3C4 /* rx.cpp in Sources */,
+				F8D94CE22B9ABFE20081A3C4 /* coex.cpp in Sources */,
+				F8D94CE32B9ABFE20081A3C4 /* tx.cpp in Sources */,
+				F8D94CE42B9ABFE20081A3C4 /* hw.cpp in Sources */,
+				F8D94CE52B9ABFE20081A3C4 /* ItlIwn.cpp in Sources */,
+				F8D94CE62B9ABFE20081A3C4 /* phy.cpp in Sources */,
+				F8D94CE72B9ABFE20081A3C4 /* mac80211.cpp in Sources */,
+				F8D94CE82B9ABFE20081A3C4 /* nvm.cpp in Sources */,
+				F8D94CE92B9ABFE20081A3C4 /* ctxt.cpp in Sources */,
+				F8D94CEA2B9ABFE20081A3C4 /* led.cpp in Sources */,
+				F8D94CEB2B9ABFE20081A3C4 /* power.cpp in Sources */,
+				F8D94CEC2B9ABFE20081A3C4 /* scan.cpp in Sources */,
+				F8D94CED2B9ABFE20081A3C4 /* IOPCIEDeviceWrapper.cpp in Sources */,
+				F8D94CEE2B9ABFE20081A3C4 /* ItlIwm.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		AFFBDFD057C2402C908ECB89 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -3486,6 +3653,11 @@
 			target = 5066D63825287F7900EE6F38 /* fw_gen */;
 			targetProxy = F8D94C822B9ABFE20081A3C4 /* PBXContainerItemProxy */;
 		};
+		57F59880DFB834D5F2362F5B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5066D63825287F7900EE6F38 /* fw_gen */;
+			targetProxy = F49219737EF73ED3DD7211EE /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -3549,7 +3721,7 @@
 				KERNEL_EXTENSION_HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/MacKernelSDK/Headers";
 				KERNEL_FRAMEWORK_HEADERS = "$(PROJECT_DIR)/MacKernelSDK/Headers";
 				MACOSX_DEPLOYMENT_TARGET = 10.12;
-				MODULE_VERSION = 2.7.104;
+				MODULE_VERSION = 2.7.105;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				OTHER_CPLUSPLUSFLAGS = (
@@ -3617,7 +3789,7 @@
 				KERNEL_EXTENSION_HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/MacKernelSDK/Headers";
 				KERNEL_FRAMEWORK_HEADERS = "$(PROJECT_DIR)/MacKernelSDK/Headers";
 				MACOSX_DEPLOYMENT_TARGET = 10.12;
-				MODULE_VERSION = 2.7.104;
+				MODULE_VERSION = 2.7.105;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				OTHER_CPLUSPLUSFLAGS = (
@@ -4328,6 +4500,74 @@
 			};
 			name = Release;
 		};
+		30C760DA91288EC2F3060F14 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CONFIGURATION_BUILD_DIR = "$(SYMROOT)/$(CONFIGURATION)/Golden Gate";
+				CURRENT_PROJECT_VERSION = "$(MODULE_VERSION)";
+				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+				GCC_PREFIX_HEADER = itlwm/PrivateSPI.pch;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					AIRPORT_WCL,
+					AIRPORT_VTD,
+					"$(inherited)",
+					AIRPORT,
+					"__IO80211_TARGET=__MAC_27_0",
+					__PRIVATE_SPI__,
+					IO80211FAMILY_V2,
+				);
+				INFOPLIST_FILE = "AirportItlwm/WCL/Info.plist";
+				LIBRARY_SEARCH_PATHS = (
+					"$(PROJECT_DIR)/itl80211",
+					"$(inherited)",
+					"$(PROJECT_DIR)/itl80211/openbsd",
+					"$(PROJECT_DIR)/itl80211/linux",
+					"$(PROJECT_DIR)/MacKernelSDK/Library/x86_64",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.15;
+				MODULE_NAME = com.zxystd.AirportItlwm;
+				PRODUCT_BUNDLE_IDENTIFIER = com.zxystd.AirportItlwm;
+				PRODUCT_MODULE_NAME = AirportItlwm;
+				PRODUCT_NAME = AirportItlwm;
+				SYSTEM_HEADER_SEARCH_PATHS = "itl80211/openbsd itl80211 include";
+				WRAPPER_EXTENSION = kext;
+			};
+			name = Debug;
+		};
+		8C29B2E9371F541ED7DA9147 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CONFIGURATION_BUILD_DIR = "$(SYMROOT)/$(CONFIGURATION)/Golden Gate";
+				CURRENT_PROJECT_VERSION = "$(MODULE_VERSION)";
+				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+				GCC_PREFIX_HEADER = itlwm/PrivateSPI.pch;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					AIRPORT_WCL,
+					AIRPORT_VTD,
+					"__IO80211_TARGET=__MAC_27_0",
+					AIRPORT,
+					__PRIVATE_SPI__,
+					"$(inherited)",
+					IO80211FAMILY_V2,
+				);
+				INFOPLIST_FILE = "AirportItlwm/WCL/Info.plist";
+				LIBRARY_SEARCH_PATHS = (
+					"$(PROJECT_DIR)/itl80211",
+					"$(inherited)",
+					"$(PROJECT_DIR)/itl80211/openbsd",
+					"$(PROJECT_DIR)/itl80211/linux",
+					"$(PROJECT_DIR)/MacKernelSDK/Library/x86_64",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 10.15;
+				MODULE_NAME = com.zxystd.AirportItlwm;
+				PRODUCT_BUNDLE_IDENTIFIER = com.zxystd.AirportItlwm;
+				PRODUCT_MODULE_NAME = AirportItlwm;
+				PRODUCT_NAME = AirportItlwm;
+				SYSTEM_HEADER_SEARCH_PATHS = "itl80211/openbsd itl80211 include";
+				WRAPPER_EXTENSION = kext;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -4444,6 +4684,15 @@
 			buildConfigurations = (
 				2B4AD1BBF0014C848E6A7F18 /* Debug */,
 				E71DD1C8720A4A5E8D09A1CD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B6EC09E0FEF6B03CD1ABEA2B /* Build configuration list for PBXNativeTarget "AirportItlwm-Golden Gate" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				30C760DA91288EC2F3060F14 /* Debug */,
+				8C29B2E9371F541ED7DA9147 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

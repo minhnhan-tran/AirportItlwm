@@ -25,6 +25,10 @@ typedef u_int32_t ifnet_ctl_cmd_t;
 #define __MAC_26_0 260000
 #endif
 
+#ifndef __MAC_27_0
+#define __MAC_27_0 270000
+#endif
+
 #ifndef __MAC_15_2
 #define __MAC_15_2 150200
 #endif

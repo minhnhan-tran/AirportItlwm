@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.105] — 2026-12-02
+
+### Added
+- Added `AirportItlwm-Golden Gate` target (`__IO80211_TARGET=__MAC_27_0`, `__MAC_27_0=270000` in `PrivateSPI.pch`), `AirportItlwm-Golden Gate` scheme (and added it to `AirportItlwm (all)`), and `Golden Gate` to the `.github/workflows/main.yml` build matrix alongside `Sequoia` and `Tahoe`.
+
 ## [2.7.104] — 2026-11-26
 
 ### Fixed
