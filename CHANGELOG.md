@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.115] — 2026-12-02
+
+### Fixed
+- The macOS 27 ASSOCIATE translation now shifts the whole 0x1fc..0x27b region of `apple80211_assoc_data` up by 4 bytes as one block, instead of copying only two pieces and zeroing the bytes between them.
+
 ## [2.7.114] — 2026-12-02
 
 ### Fixed

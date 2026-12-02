@@ -1373,8 +1373,9 @@ static void buildAssocData27(const uint8_t *orig, uint8_t *translated)
 {
     memset(translated, 0, kAssocDataNewSize);
     memcpy(translated + 0x000, orig + 0x000, 0x1fc);
-    memcpy(translated + 0x200, orig + 0x1fc, 6);
-    memcpy(translated + 0x244, orig + 0x240, 0x3c);
+    // Everything from 0x1fc..0x27b moves up by 4 bytes; copy it as one block so no
+    // field between private_mac and the trailing flags is silently zeroed.
+    memcpy(translated + 0x200, orig + 0x1fc, 0x80);
 }
 
 static IOReturn handleAssocTranslate(IOUserClient *self,
